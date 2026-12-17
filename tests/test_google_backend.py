@@ -246,6 +246,22 @@ class ConnectorCalendarTests(BackendCase):
         self.assertEqual(fake.calls[1][2]["pageToken"], "T1")
         self.assertEqual(fake.calls[1][2]["maxResults"], 1)
 
+    def test_calendar_list_private_extended_property_without_time_window(self):
+        fake = self.use_bridge(vendor_payload("calendar_events_list_owned_filter.json"))
+        events = google_backend.calendar_list(
+            "primary", None, None, 5, private_extended_property="proactive_hermes_owner=m0-probe")
+        self.assertEqual(len(fake.calls), 1)
+        connector, tool, args = fake.calls[0]
+        self.assertEqual((connector, tool), ("googlecalendar", "GOOGLECALENDAR_EVENTS_LIST"))
+        self.assertEqual(args["calendarId"], "primary")
+        self.assertEqual(args["privateExtendedProperty"], "proactive_hermes_owner=m0-probe")
+        self.assertEqual(args["maxResults"], 5)
+        self.assertIs(args["singleEvents"], True)
+        self.assertNotIn("timeMin", args)
+        self.assertNotIn("timeMax", args)
+        self.assertEqual(len(events), 1)
+        self.assertEqual(events[0]["extendedProperties"]["private"]["proactive_hermes_owner"], "m0-probe")
+
     def test_calendar_get_normalizes_event(self):
         fake = self.use_bridge(vendor_payload("calendar_event_get_probe.json"))
         event = google_backend.calendar_get("primary", "probe1a2b3c4d5e6f7g8h9j0")
@@ -444,6 +460,34 @@ class SkillProviderTests(BackendCase):
                              [sys.executable, str(self.script), "calendar", "list",
                               "--start", "2026-12-17T00:00:00Z", "--end", "2026-12-18T00:00:00Z",
                               "--max", "250", "--calendar", "primary"])
+
+    def test_calendar_list_private_extended_property_and_no_window_use_raw_service(self):
+        svc = MagicMock()
+        raw = [{"id": "e1", "status": "confirmed",
+                "extendedProperties": {"private": {"proactive_hermes_key": "ea:1"}}}]
+        svc.events.return_value.list.return_value.execute.return_value = {"items": raw}
+        with patch.object(google_backend, "_calendar_service", return_value=svc):
+            rows = google_backend.calendar_list(
+                "primary", None, None, 5, private_extended_property="proactive_hermes_key=ea:1")
+        self.assertEqual(rows, raw)
+        svc.events.return_value.list.assert_called_with(
+            calendarId="primary", maxResults=5, singleEvents=True,
+            privateExtendedProperty="proactive_hermes_key=ea:1")
+
+    def test_calendar_list_datetime_window_uses_raw_service_isoformat(self):
+        from datetime import datetime, timezone
+        svc = MagicMock()
+        raw = [{"id": "e1", "start": {"dateTime": "2026-12-17T10:00:00+00:00"},
+                "transparency": "opaque", "attendees": []}]
+        svc.events.return_value.list.return_value.execute.return_value = {"items": raw}
+        start = datetime(2026, 12, 17, tzinfo=timezone.utc)
+        end = datetime(2026, 12, 18, tzinfo=timezone.utc)
+        with patch.object(google_backend, "_calendar_service", return_value=svc):
+            rows = google_backend.calendar_list("primary", start, end, 100)
+        self.assertEqual(rows, raw)
+        svc.events.return_value.list.assert_called_with(
+            calendarId="primary", maxResults=100, singleEvents=True, orderBy="startTime",
+            timeMin="2026-12-17T00:00:00+00:00", timeMax="2026-12-18T00:00:00+00:00")
 
     def test_calendar_get_create_patch_delete_use_google_service(self):
         gapi = MagicMock()

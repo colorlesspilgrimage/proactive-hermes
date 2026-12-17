@@ -464,17 +464,29 @@ def _connector_gmail_modify_labels(message_id, add=(), remove=()) -> dict:
     return {"id": _find_value(payload, ("id", "messageId", "message_id")) or message_id, "labels": labels}
 
 
-def _connector_events_list(calendar_id, start, end, max_results) -> list[dict]:
+def _connector_events_list(calendar_id, start=None, end=None, max_results=250, *,
+                           private_extended_property=None) -> list[dict]:
     limit = int(max_results)
     if limit <= 0:
         return []
     base_args: dict[str, Any] = {
         "calendarId": _calendar_id(calendar_id),
-        "timeMin": _rfc3339(start),
-        "timeMax": _rfc3339(end),
         "singleEvents": True,
-        "orderBy": "startTime",
     }
+    if start is not None:
+        base_args["timeMin"] = _rfc3339(start)
+    if end is not None:
+        base_args["timeMax"] = _rfc3339(end)
+    if start is not None or end is not None:
+        base_args["orderBy"] = "startTime"
+    if private_extended_property is not None:
+        if isinstance(private_extended_property, str):
+            if private_extended_property:
+                base_args["privateExtendedProperty"] = private_extended_property
+        else:
+            values = _as_list(private_extended_property)
+            if values:
+                base_args["privateExtendedProperty"] = values
     events: list[dict] = []
     token = None
     seen: set[str] = set()
@@ -711,7 +723,27 @@ def _skill_gmail_modify_labels(message_id, add=(), remove=()) -> dict:
     return _google_cli(*argv)
 
 
-def _skill_calendar_list(calendar_id, start, end, max_results) -> list[dict]:
+def _skill_calendar_list(calendar_id, start=None, end=None, max_results=250, *,
+                         private_extended_property=None) -> list[dict]:
+    # The skill CLI's `calendar list` prints a reduced summary (no attendees/extendedProperties/transparency).
+    # Ownership lookups (privateExtendedProperty), no-window calls and raw callers that pass datetime objects
+    # (ea_calendar_block.py) need the raw Google event objects, so use the raw service for those.
+    if (private_extended_property is not None or start is None or end is None
+            or not isinstance(start, str) or not isinstance(end, str)):
+        params: dict[str, Any] = {
+            "calendarId": _calendar_id(calendar_id),
+            "maxResults": int(max_results),
+            "singleEvents": True,
+        }
+        if start is not None or end is not None:
+            params["orderBy"] = "startTime"
+        if start is not None:
+            params["timeMin"] = start.isoformat() if hasattr(start, "isoformat") and not isinstance(start, str) else str(start)
+        if end is not None:
+            params["timeMax"] = end.isoformat() if hasattr(end, "isoformat") and not isinstance(end, str) else str(end)
+        if private_extended_property is not None:
+            params["privateExtendedProperty"] = private_extended_property
+        return _calendar_service().events().list(**params).execute().get("items", [])
     data = _google_cli("calendar", "list", "--start", str(start), "--end", str(end),
                        "--max", str(int(max_results)), "--calendar", _calendar_id(calendar_id))
     if not isinstance(data, list):
@@ -831,8 +863,10 @@ def gmail_modify_labels(message_id, *, add=(), remove=()) -> dict:
     return _provider().gmail_modify_labels(message_id, add=add, remove=remove)
 
 
-def calendar_list(calendar_id, start, end, max_results=250) -> list[dict]:
-    return _provider().calendar_list(calendar_id, start, end, max_results)
+def calendar_list(calendar_id, start=None, end=None, max_results=250, *,
+                  private_extended_property=None) -> list[dict]:
+    return _provider().calendar_list(calendar_id, start, end, max_results,
+                                     private_extended_property=private_extended_property)
 
 
 def calendar_get(calendar_id, event_id) -> dict:

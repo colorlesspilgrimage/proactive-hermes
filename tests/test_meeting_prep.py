@@ -208,7 +208,7 @@ class CalendarReaderTests(OfflineTestCase):
         for config, expected in (({}, "primary"), ({"calendar": {"enabled": True, "id": OWNER}}, OWNER)):
             self.configure(**config)
             api = self.fake_api(raw)
-            with patch.object(gcal_full, "_gapi", return_value=api):
+            with patch.object(gcal_full.google_backend, "_gapi_module", return_value=api):
                 (row,) = gcal_full.events("2026-11-25T00:00:00", "2026-11-26T00:00:00")
             self.assertEqual(api.build_service.return_value.events.return_value.list.call_args.kwargs["calendarId"], expected)
             self.assertEqual((row["recurring"], row["attendees"][0]["self"], row["attendees"][1]["resource"]), (True, True, True))
