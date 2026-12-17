@@ -224,8 +224,25 @@ def enabled(cfg: dict, job: dict) -> bool:
     return True if "watch" in job else ph_jobs.enabled(cfg, job["key"])
 
 
+def _google_cli_for(cfg: dict) -> str:
+    """The backend-aware Google CLI for cfg. phconf.google_cli() is used whenever its path matches cfg's backend;
+    during setup jobs.apply(cfg) renders prompts before phconf.CFG is published, so a config that selects the
+    connector backend must still point at runtime/google_connector.py."""
+    try:
+        backend = phconf.google_backend(cfg)
+    except ValueError:
+        return str(phconf.google_cli())   # raises the same invalid google.backend error
+    path = str(phconf.google_cli())
+    want = "google_connector.py" if backend == "connector" else "google_api.py"
+    if Path(path).name == want:
+        return path
+    if backend == "connector":
+        return str(Path(phconf.__file__).resolve().parent / "google_connector.py")
+    return str(phconf.google_api())
+
+
 def tools(cfg: dict) -> dict:
-    g = str(phconf.google_api())
+    g = _google_cli_for(cfg)
     mail = []
     if cfg["mail"].get("gmail_api"):
         mail.append(f'`python3 {g} gmail search "<query>"` and `gmail get <id>`')

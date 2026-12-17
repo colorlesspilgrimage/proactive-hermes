@@ -9,6 +9,7 @@
   "authority": {"auto": ["calendar_blocks", "reminders", "alarms", "leave_time", "cleanup"]},
   "reminders": {"enabled": false, "per_day": 6},
   "mail": {"gmail_api": true},
+  "google": {"backend": "connector"},
   "slack": {"enabled": true, "dm_watch": true},
   "linear": {"enabled": true},
   "daily_call": {"enabled": true, "timezone": "America/Santiago", "start": "09:00", "poll_start": "09:30", "poll_end": "11:00"},
