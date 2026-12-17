@@ -27,7 +27,8 @@ having `data`, `error` and (on success) `files` / `data_use`.
 Strict sanitization was applied while preserving field names, types, nesting and representative
 array lengths:
 
-* All real email addresses were replaced with `example.com` placeholders. Calendar ids that were
+* All real email addresses were replaced with `example.com` placeholders, including example addresses inside
+  the vendor schema descriptions in `schemas.json` (sanitized during the M5 audit). Calendar ids that were
   account emails or opaque calendar ids were replaced with `calendar-N@group.calendar.google.com`;
   the public US holiday calendar keeps its generic id.
 * Subjects, snippets, previews, message bodies, calendar summaries/descriptions/locations,

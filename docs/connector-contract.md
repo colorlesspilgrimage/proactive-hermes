@@ -690,3 +690,36 @@ python3 scripts/connector_probe.py --profile design
 
 Use it as a live smoke check after a connector reconnect; unit tests should use the fixtures, not
 the network.
+
+---
+
+## M5 verification notes
+
+Verified in M5 with a disposable profile (`HERMES_HOME=/home/samh/.hermes/profiles/zz-connector-smoke`,
+no `auth.json` so Hermes used the shared root identity; profile removed after the run). Only read calls and
+one throwaway secondary calendar were used.
+
+* **Confirmed via shared auth in a disposable profile:** `GMAIL_LIST_LABELS` (24 labels: 15 system, 9
+  user), `GMAIL_FETCH_EMAILS` with `in:inbox after:YYYY/MM/DD` (read-only, no label/flag changes),
+  `GOOGLECALENDAR_LIST_CALENDARS` (response array key is `calendars`), `GOOGLECALENDAR_EVENTS_LIST`,
+  `GOOGLECALENDAR_EVENTS_GET`, `GOOGLECALENDAR_CREATE_EVENT`, `GOOGLECALENDAR_DELETE_EVENT`,
+  `GOOGLECALENDAR_CREATE_CALENDAR` and `GOOGLECALENDAR_CALENDARS_DELETE`.
+* **Safe recipe read-back confirmed live:** a block created through `ea_calendar_block.py` read back with
+  `visibility: private`, popup reminder override, no `attendees`, no `hangoutLink`, no `conferenceData`, and
+  the private extended-property markers (`proactive_hermes_key`, `created_by=proactive-hermes`). Delete
+  returned success and read-back showed `status: cancelled`; `mine` returned no block afterwards. The
+  throwaway secondary calendar was deleted and disappeared from `LIST_CALENDARS`.
+* **Disposable-profile checks:** `ea_mail_gate.py` exit 0 with one JSON line, cursor written with
+  `accounts.gmail.last_seen`, `folders.INBOX.seen_ids`/`floor_ts` and `checked_at`; a second run woke
+  nothing and kept one `recent` entry. `cli.py setup --dry-run --preset juan --answers ...` exit 0 (config
+  `google.backend: connector`, `mail.gmail_api: true`); `cli.py status` exit 0; `runtime/ph_doctor.py`
+  exit 0 with `checks.mail = {ok: true, note: "Google connector"}` (gateway/bot_chat/say_job/mobile/
+  decisions/runtime are false in a disposable profile without cron/gateway state, as expected).
+* **Not exercised live:** Gmail mutating actions, calendar `UPDATE_EVENT`/attachments/free-busy/ACL/
+  channels/batch, permanent event purge (cancel semantics only), and mail sent-check query `in:sent` are
+  covered by offline tests against the fixtures, not live. `gcal_full.py` normalizes attendees/organizer/
+  links and omits `visibility`/`reminders`; the M5 smoke verified those via a raw connector `EVENTS_GET`
+  read-back.
+* **Audit:** no Google credential files (`google_token.json`, client secrets, credentials) or mail app
+  passwords are read in connector mode; vendor example email addresses inside `schemas.json` schema
+  descriptions were sanitized to `example.com` placeholders during the M5 audit.

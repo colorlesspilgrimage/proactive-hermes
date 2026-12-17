@@ -139,6 +139,14 @@ This fork uses Hermes's hosted Nous Portal Google connectors instead of a local 
 - `hermes proactive doctor` checks Gmail/Calendar connector reachability and says `reconnect Google connector` if the connection is missing or expired.
 - The old `google-workspace` skill and himalaya app-password path stay supported for upstream compatibility and opt-out.
 
+#### Connector behaviour and limits (verified in M5)
+
+- **Operations used:** Gmail `GMAIL_FETCH_EMAILS`, `GMAIL_FETCH_MESSAGE_BY_MESSAGE_ID`, `GMAIL_LIST_LABELS` (plus the schema-mapped send/reply/draft/label actions in the adapter); Calendar `GOOGLECALENDAR_EVENTS_LIST`, `EVENTS_GET`, `CREATE_EVENT`, `PATCH_EVENT`, `DELETE_EVENT` and `LIST_CALENDARS`.
+- **Private blocks and alerts:** every create sends `visibility: private`, `send_updates: none`, `create_meeting_room: false`, `exclude_organizer: true`, no `attendees` and no conference data; reminders are popup overrides. Ownership uses private extended properties (`proactive_hermes_key`, `created_by=proactive-hermes`, and `kind=alert` for alerts) and is checked on read-back and before delete.
+- **Delete is Google's cancel semantics:** the connector returns success and read-back can still resolve the event with `status: cancelled`; `EVENTS_LIST` (default `showDeleted: false`) hides it, and a second delete reports `not_found`. Permanent purge/404 was not observed.
+- **Mail radar:** connector mode reads the Gmail `INBOX` at the normal 15-minute cadence with an `after:` date query tightened locally by a `last_seen` timestamp cursor plus `seen_ids`; read-only (no label/flag changes). There is no instant push and no Gmail app password in connector mode.
+- **Not live-tested / unsupported:** Gmail mutating actions (send, reply, draft, label modify) and the calendar `UPDATE_EVENT`, attachments, free/busy, ACL/settings/channel and batch actions remain schema-only; `newer_than:`/`in:sent` are used as Gmail query pass-through and covered by offline tests, not the live smoke. `gcal_full.py` keeps its meeting-prep fields (attendees, organizer, creator, links) and does not expose `visibility` or `reminders`; verify those with the connector `EVENTS_GET` read-back.
+
 ### Instant mail push (optional)
 
 The mail radar checks your mail every 15 minutes. In connector mode there is no instant push and no app password: 15-minute checks are normal. With the legacy `google-workspace` skill or other Mailbox slots, push wakes the radar within 1 to 3 minutes. iCloud is usually under a minute. Push needs an app password per mailbox. You can revoke it any time.

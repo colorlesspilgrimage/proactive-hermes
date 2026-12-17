@@ -2151,7 +2151,7 @@
                 "examples": [
                   "recipient@example.com"
                 ],
-                "description": "The recipient's display name or email address. Includes recipients in the 'to', 'cc', and 'bcc' header fields. You can use simply the local part of the email address. For example, 'example' and 'example@' both match 'example@gmail.com'. This field is case-insensitive."
+                "description": "The recipient's display name or email address. Includes recipients in the 'to', 'cc', and 'bcc' header fields. You can use simply the local part of the email address. For example, 'example' and 'example@' both match 'example@example.com'. This field is case-insensitive."
               },
               "from": {
                 "type": "string",
@@ -4153,7 +4153,7 @@
             "type": "string",
             "examples": [
               "alias@example.com",
-              "partnerships@composio.dev"
+              "partnerships@example.com"
             ],
             "description": "The send-as alias email address to update. This is the email address that appears in the 'From:' header."
           },
@@ -4378,7 +4378,7 @@
           "recipient_email": {
             "type": "string",
             "examples": [
-              "john@doe.com"
+              "john@example.com"
             ],
             "description": "Primary recipient's email address in format 'user@domain.com'. Must include both username and domain separated by '@'. Required if cc and bcc is not provided, else can be optional. Use extra_recipients if you want to send to multiple recipients."
           },
@@ -4654,14 +4654,14 @@
             "type": "string",
             "examples": [
               "alias@example.com",
-              "marketing@company.com"
+              "marketing@example.com"
             ],
             "description": "Sender email address for the 'From' header. Provide the connected account's primary email address or a verified alias configured in Gmail's 'Send mail as' settings. When omitted, the action attempts to resolve the primary email address from the authenticated Gmail profile."
           },
           "recipient_email": {
             "type": "string",
             "examples": [
-              "john@doe.com",
+              "john@example.com",
               "me"
             ],
             "description": "Primary recipient's email address. You can also use 'to' as an alias for this parameter. At least one of 'to'/'recipient_email', 'cc', or 'bcc' must be provided. Use extra_recipients if you want to send to multiple recipients. Use the special value 'me' to send to your own authenticated email address. Must be a full user@domain address; 'me' is not valid here and will fail."
@@ -4752,7 +4752,7 @@
             "type": "string",
             "examples": [
               "alias@example.com",
-              "pranai@usefulagents.com"
+              "pranai@example.com"
             ],
             "description": "The send-as alias email address to retrieve. This is the email address that appears in the 'From:' header."
           }
@@ -5400,7 +5400,7 @@
             "type": "string",
             "examples": [
               "alias@example.com",
-              "partnerships@composio.dev"
+              "partnerships@example.com"
             ],
             "description": "The send-as alias email address to update. This is the email address that appears in the 'From:' header."
           },
@@ -8913,7 +8913,7 @@
             "type": "string",
             "format": "email",
             "examples": [
-              "john@gmail.com"
+              "john@example.com"
             ],
             "description": "Email address of the attendee to remove. Must match an attendee email present on the event. If no match is found, the attendee was already removed or was never on the event."
           }
