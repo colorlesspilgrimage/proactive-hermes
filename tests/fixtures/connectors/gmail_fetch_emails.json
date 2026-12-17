@@ -1,0 +1,58 @@
+[
+  {
+    "data": {
+      "successful": true,
+      "data": {
+        "messages": [
+          {
+            "attachmentList": [],
+            "display_url": "https://mail.google.com/mail/u/0/#inbox/1a2b3c4d5e6f7a8b",
+            "labelIds": [
+              "CATEGORY_PROMOTIONS",
+              "UNREAD",
+              "INBOX"
+            ],
+            "messageId": "1a2b3c4d5e6f7a8b",
+            "messageText": "",
+            "messageTimestamp": "2026-12-17T12:00:00Z",
+            "preview": {
+              "body": "Short excerpt of the message body for fixture use.",
+              "subject": "Example message subject"
+            },
+            "sender": "Example Sender <sender@example.com>",
+            "subject": "Example message subject",
+            "threadId": "1a2b3c4d5e6f7a8b",
+            "to": "user@example.com"
+          },
+          {
+            "attachmentList": [],
+            "display_url": "https://mail.google.com/mail/u/0/#inbox/1a2b3c4d5e6f7a8c",
+            "labelIds": [
+              "UNREAD",
+              "CATEGORY_UPDATES",
+              "INBOX"
+            ],
+            "messageId": "1a2b3c4d5e6f7a8c",
+            "messageText": "",
+            "messageTimestamp": "2026-12-17T12:00:00Z",
+            "preview": {
+              "body": "Short excerpt of the message body for fixture use.",
+              "subject": "Example message subject"
+            },
+            "sender": "Example Sender <sender@example.com>",
+            "subject": "Example message subject",
+            "threadId": "1a2b3c4d5e6f7a8c",
+            "to": "user@example.com"
+          }
+        ],
+        "nextPageToken": "EXAMPLE_PAGE_TOKEN_1",
+        "resultSizeEstimate": 201
+      }
+    },
+    "error": null,
+    "files": [],
+    "data_use": [
+      "no_training"
+    ]
+  }
+]

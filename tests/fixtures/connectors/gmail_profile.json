@@ -1,0 +1,19 @@
+[
+  {
+    "data": {
+      "successful": true,
+      "data": {
+        "display_url": "https://mail.google.com",
+        "emailAddress": "user@example.com",
+        "historyId": "1234567",
+        "messagesTotal": 1234,
+        "threadsTotal": 567
+      }
+    },
+    "error": null,
+    "files": [],
+    "data_use": [
+      "no_training"
+    ]
+  }
+]

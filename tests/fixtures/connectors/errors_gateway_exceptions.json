@@ -1,0 +1,30 @@
+{
+  "no_origin": {
+    "type": "GatewayUnavailable",
+    "code": "NO_ORIGIN",
+    "status": null,
+    "message": "no tool gateway origin resolves",
+    "request_id": null
+  },
+  "no_token": {
+    "type": "GatewayAuthError",
+    "code": "NO_TOKEN",
+    "status": 401,
+    "message": "no portal access token available",
+    "request_id": null
+  },
+  "auth_error_401": {
+    "type": "GatewayAuthError",
+    "code": "AUTH_ERROR",
+    "status": 401,
+    "message": "Unauthorized",
+    "request_id": "00000000-0000-4000-8000-000000000005"
+  },
+  "transport_error": {
+    "type": "ToolGatewayError",
+    "code": "TRANSPORT_ERROR",
+    "status": null,
+    "message": "transport failure: HTTPConnectionPool(host='127.0.0.1', port=9): Max retries exceeded with url: /v1/connectors/execute (Caused by NewConnectionError(\"HTTPConnection(host='127.0.0.1', port=9): Failed to establish a new connection: [Errno 111] Connection refused\"))",
+    "request_id": null
+  }
+}

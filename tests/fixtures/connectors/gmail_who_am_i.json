@@ -1,0 +1,21 @@
+[
+  {
+    "data": {
+      "successful": true,
+      "data": {
+        "data": {
+          "email": "user@example.com",
+          "hosted_domain": "example.com",
+          "name": "Example User",
+          "sub": "user-example-123"
+        },
+        "display_name": "user@example.com"
+      }
+    },
+    "error": null,
+    "files": [],
+    "data_use": [
+      "no_training"
+    ]
+  }
+]

@@ -1,0 +1,236 @@
+[
+  {
+    "data": {
+      "successful": true,
+      "data": {
+        "calendars": [
+          {
+            "accessRole": "reader",
+            "backgroundColor": "#4285f4",
+            "colorId": "17",
+            "conferenceProperties": {
+              "allowedConferenceSolutionTypes": [
+                "hangoutsMeet"
+              ]
+            },
+            "defaultReminders": [],
+            "description": "Example calendar description.",
+            "display_url": "https://www.google.com/calendar/r?cid=example",
+            "etag": "\"0000000000000000\"",
+            "foregroundColor": "#ffffff",
+            "id": "en.usa#holiday@group.v.calendar.google.com",
+            "kind": "calendar#calendarListEntry",
+            "selected": true,
+            "summary": "Holidays in United States",
+            "summaryOverride": "Example Override 0",
+            "timeZone": "America/Chicago"
+          },
+          {
+            "accessRole": "owner",
+            "backgroundColor": "#4285f4",
+            "colorId": "14",
+            "conferenceProperties": {
+              "allowedConferenceSolutionTypes": [
+                "hangoutsMeet"
+              ]
+            },
+            "defaultReminders": [
+              {
+                "method": "popup",
+                "minutes": 30
+              }
+            ],
+            "display_url": "https://www.google.com/calendar/r?cid=example",
+            "etag": "\"0000000000000001\"",
+            "foregroundColor": "#ffffff",
+            "id": "user@example.com",
+            "kind": "calendar#calendarListEntry",
+            "notificationSettings": {
+              "notifications": [
+                {
+                  "method": "email",
+                  "type": "eventCreation"
+                },
+                {
+                  "method": "email",
+                  "type": "eventChange"
+                },
+                {
+                  "method": "email",
+                  "type": "eventCancellation"
+                },
+                {
+                  "method": "email",
+                  "type": "eventResponse"
+                }
+              ]
+            },
+            "primary": true,
+            "selected": true,
+            "summary": "user@example.com",
+            "timeZone": "America/Chicago"
+          },
+          {
+            "accessRole": "owner",
+            "backgroundColor": "#4285f4",
+            "colorId": "13",
+            "conferenceProperties": {
+              "allowedConferenceSolutionTypes": [
+                "hangoutsMeet"
+              ]
+            },
+            "dataOwner": "user@example.com",
+            "defaultReminders": [
+              {
+                "method": "popup",
+                "minutes": 30
+              }
+            ],
+            "display_url": "https://www.google.com/calendar/r?cid=example",
+            "etag": "\"0000000000000002\"",
+            "foregroundColor": "#ffffff",
+            "id": "calendar-2@group.calendar.google.com",
+            "kind": "calendar#calendarListEntry",
+            "selected": true,
+            "summary": "Example Calendar 2",
+            "timeZone": "America/Chicago"
+          },
+          {
+            "accessRole": "owner",
+            "backgroundColor": "#4285f4",
+            "colorId": "17",
+            "conferenceProperties": {
+              "allowedConferenceSolutionTypes": [
+                "hangoutsMeet"
+              ]
+            },
+            "dataOwner": "user@example.com",
+            "defaultReminders": [
+              {
+                "method": "popup",
+                "minutes": 30
+              }
+            ],
+            "display_url": "https://www.google.com/calendar/r?cid=example",
+            "etag": "\"0000000000000003\"",
+            "foregroundColor": "#ffffff",
+            "id": "calendar-3@group.calendar.google.com",
+            "kind": "calendar#calendarListEntry",
+            "selected": true,
+            "summary": "Example Calendar 3",
+            "timeZone": "America/Chicago"
+          },
+          {
+            "accessRole": "owner",
+            "backgroundColor": "#4285f4",
+            "colorId": "3",
+            "conferenceProperties": {
+              "allowedConferenceSolutionTypes": [
+                "hangoutsMeet"
+              ]
+            },
+            "dataOwner": "user@example.com",
+            "defaultReminders": [
+              {
+                "method": "popup",
+                "minutes": 30
+              }
+            ],
+            "display_url": "https://www.google.com/calendar/r?cid=example",
+            "etag": "\"0000000000000004\"",
+            "foregroundColor": "#ffffff",
+            "id": "calendar-4@group.calendar.google.com",
+            "kind": "calendar#calendarListEntry",
+            "selected": true,
+            "summary": "Example Calendar 4",
+            "timeZone": "America/Chicago"
+          },
+          {
+            "accessRole": "owner",
+            "backgroundColor": "#4285f4",
+            "colorId": "9",
+            "conferenceProperties": {
+              "allowedConferenceSolutionTypes": [
+                "hangoutsMeet"
+              ]
+            },
+            "dataOwner": "user@example.com",
+            "defaultReminders": [
+              {
+                "method": "popup",
+                "minutes": 30
+              }
+            ],
+            "display_url": "https://www.google.com/calendar/r?cid=example",
+            "etag": "\"0000000000000005\"",
+            "foregroundColor": "#ffffff",
+            "id": "calendar-5@group.calendar.google.com",
+            "kind": "calendar#calendarListEntry",
+            "selected": true,
+            "summary": "Example Calendar 5",
+            "timeZone": "America/Chicago"
+          },
+          {
+            "accessRole": "owner",
+            "backgroundColor": "#4285f4",
+            "colorId": "19",
+            "conferenceProperties": {
+              "allowedConferenceSolutionTypes": [
+                "hangoutsMeet"
+              ]
+            },
+            "dataOwner": "user@example.com",
+            "defaultReminders": [
+              {
+                "method": "popup",
+                "minutes": 30
+              }
+            ],
+            "description": "Example calendar description.",
+            "display_url": "https://www.google.com/calendar/r?cid=example",
+            "etag": "\"0000000000000006\"",
+            "foregroundColor": "#ffffff",
+            "id": "calendar-6@group.calendar.google.com",
+            "kind": "calendar#calendarListEntry",
+            "selected": true,
+            "summary": "Example Calendar 6",
+            "timeZone": "America/Chicago"
+          },
+          {
+            "accessRole": "owner",
+            "backgroundColor": "#4285f4",
+            "colorId": "12",
+            "conferenceProperties": {
+              "allowedConferenceSolutionTypes": [
+                "hangoutsMeet"
+              ]
+            },
+            "dataOwner": "user@example.com",
+            "defaultReminders": [
+              {
+                "method": "popup",
+                "minutes": 30
+              }
+            ],
+            "display_url": "https://www.google.com/calendar/r?cid=example",
+            "etag": "\"0000000000000007\"",
+            "foregroundColor": "#ffffff",
+            "id": "calendar-7@group.calendar.google.com",
+            "kind": "calendar#calendarListEntry",
+            "selected": true,
+            "summary": "Example Calendar 7",
+            "timeZone": "America/Chicago"
+          }
+        ],
+        "display_url": null,
+        "next_page_token": null,
+        "next_sync_token": "EXAMPLE_SYNC_TOKEN_1"
+      }
+    },
+    "error": null,
+    "files": [],
+    "data_use": [
+      "no_training"
+    ]
+  }
+]
