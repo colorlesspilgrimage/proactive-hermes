@@ -211,8 +211,7 @@ behavior unchanged when `google.backend: skill`, no network in unit tests.
 
 ## Final status
 
-**Status:** M0–M5 implemented and verified on `feat/connector-backend` plus the M5 branch `feat/m5-verify`
-(this commit); **not merged to `main` yet**. Next step: merge `feat/connector-backend` into `main`.
+**Status:** M0–M5 implemented, verified and landed on `main` (integration branch `feat/connector-backend`).
 
 ### Merge history and streams
 
@@ -223,7 +222,7 @@ behavior unchanged when `google.backend: skill`, no network in unit tests.
 | 2 | A gmail | M2 | `a998314` | `8a8462f` |
 | 2 | B calendar | M3 data path | `cf286ff` | `f7999aa` |
 | 2 | C glue | M2/M3 prompts + M4 | `d41787e` | `02ed39e` |
-| 3 | M5 verify | M5 | this commit on `feat/m5-verify` | pending merge |
+| 3 | M5 verify | M5 | `0f884e8` | `3d56979` |
 
 ### Verification closed in M5
 
