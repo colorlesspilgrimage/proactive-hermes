@@ -1,0 +1,210 @@
+[
+  {
+    "data": {
+      "successful": true,
+      "data": {
+        "attachmentList": [],
+        "display_url": "https://mail.google.com/mail/u/0/#inbox/1a2b3c4d5e6f7a8b",
+        "labelIds": [
+          "CATEGORY_PROMOTIONS",
+          "UNREAD",
+          "INBOX"
+        ],
+        "messageId": "1a2b3c4d5e6f7a8b",
+        "messageText": "Example plain text body.\n\nThis is sanitized fixture content.",
+        "messageTimestamp": "2026-12-17T12:00:00Z",
+        "payload": {
+          "body": {
+            "size": 0
+          },
+          "filename": "",
+          "headers": [
+            {
+              "name": "Delivered-To",
+              "value": "sanitized-header-value"
+            },
+            {
+              "name": "Received",
+              "value": "sanitized-header-value"
+            },
+            {
+              "name": "X-Received",
+              "value": "sanitized-header-value"
+            },
+            {
+              "name": "ARC-Seal",
+              "value": "sanitized-header-value"
+            },
+            {
+              "name": "ARC-Message-Signature",
+              "value": "sanitized-header-value"
+            },
+            {
+              "name": "ARC-Authentication-Results",
+              "value": "sanitized-header-value"
+            },
+            {
+              "name": "Return-Path",
+              "value": "sanitized-header-value"
+            },
+            {
+              "name": "Received",
+              "value": "sanitized-header-value"
+            },
+            {
+              "name": "Received-SPF",
+              "value": "sanitized-header-value"
+            },
+            {
+              "name": "Authentication-Results",
+              "value": "sanitized-header-value"
+            },
+            {
+              "name": "DKIM-Signature",
+              "value": "sanitized-header-value"
+            },
+            {
+              "name": "DKIM-Signature",
+              "value": "sanitized-header-value"
+            },
+            {
+              "name": "X-Mailgun-Sid",
+              "value": "sanitized-header-value"
+            },
+            {
+              "name": "X-Feedback-Id",
+              "value": "sanitized-header-value"
+            },
+            {
+              "name": "Received",
+              "value": "sanitized-header-value"
+            },
+            {
+              "name": "X-Mailgun-Sending-Ip",
+              "value": "sanitized-header-value"
+            },
+            {
+              "name": "Date",
+              "value": "Thu, 17 Dec 2026 12:00:00 +0000"
+            },
+            {
+              "name": "Mime-Version",
+              "value": "sanitized-header-value"
+            },
+            {
+              "name": "Content-Type",
+              "value": "sanitized-header-value"
+            },
+            {
+              "name": "Subject",
+              "value": "Example message subject"
+            },
+            {
+              "name": "From",
+              "value": "Example Sender <sender@example.com>"
+            },
+            {
+              "name": "To",
+              "value": "user@example.com"
+            },
+            {
+              "name": "X-Mailgun-Track-Opens",
+              "value": "sanitized-header-value"
+            },
+            {
+              "name": "X-Mailgun-Dkim",
+              "value": "sanitized-header-value"
+            },
+            {
+              "name": "X-Mailgun-Native-Send",
+              "value": "sanitized-header-value"
+            },
+            {
+              "name": "X-Mailgun-Track-Clicks",
+              "value": "sanitized-header-value"
+            },
+            {
+              "name": "X-Report-Abuse-To",
+              "value": "sanitized-header-value"
+            },
+            {
+              "name": "List-Unsubscribe",
+              "value": "sanitized-header-value"
+            },
+            {
+              "name": "List-Unsubscribe-Post",
+              "value": "sanitized-header-value"
+            },
+            {
+              "name": "X-Mailer",
+              "value": "sanitized-header-value"
+            },
+            {
+              "name": "X-Mailgun-Variables",
+              "value": "sanitized-header-value"
+            },
+            {
+              "name": "Message-Id",
+              "value": "<example-message-id@example.com>"
+            }
+          ],
+          "mimeType": "multipart/alternative",
+          "partId": "",
+          "parts": [
+            {
+              "body": {
+                "data": "RXhhbXBsZSBwbGFpbiB0ZXh0IGJvZHkgY29udGVudC4",
+                "size": 32
+              },
+              "filename": "",
+              "headers": [
+                {
+                  "name": "Content-Transfer-Encoding",
+                  "value": "sanitized-header-value"
+                },
+                {
+                  "name": "Content-Type",
+                  "value": "sanitized-header-value"
+                }
+              ],
+              "mimeType": "text/plain",
+              "partId": "0"
+            },
+            {
+              "body": {
+                "data": "RXhhbXBsZSBIVE1MIGJvZHkgY29udGVudC4",
+                "size": 26
+              },
+              "filename": "",
+              "headers": [
+                {
+                  "name": "Content-Transfer-Encoding",
+                  "value": "sanitized-header-value"
+                },
+                {
+                  "name": "Content-Type",
+                  "value": "sanitized-header-value"
+                }
+              ],
+              "mimeType": "text/html",
+              "partId": "1"
+            }
+          ]
+        },
+        "preview": {
+          "body": "Short excerpt of the message body for fixture use.",
+          "subject": "Example message subject"
+        },
+        "sender": "Example Sender <sender@example.com>",
+        "subject": "Example message subject",
+        "threadId": "1a2b3c4d5e6f7a8b",
+        "to": "user@example.com"
+      }
+    },
+    "error": null,
+    "files": [],
+    "data_use": [
+      "no_training"
+    ]
+  }
+]

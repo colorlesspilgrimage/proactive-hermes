@@ -1,0 +1,159 @@
+[
+  {
+    "data": {
+      "successful": true,
+      "data": {
+        "display_url": "https://mail.google.com/mail/u/0/#settings/labels",
+        "labels": [
+          {
+            "id": "CHAT",
+            "labelListVisibility": "labelHide",
+            "messageListVisibility": "hide",
+            "name": "CHAT",
+            "type": "system"
+          },
+          {
+            "id": "SENT",
+            "name": "SENT",
+            "type": "system"
+          },
+          {
+            "id": "INBOX",
+            "labelListVisibility": "labelShow",
+            "messageListVisibility": "hide",
+            "name": "INBOX",
+            "type": "system"
+          },
+          {
+            "id": "IMPORTANT",
+            "labelListVisibility": "labelHide",
+            "messageListVisibility": "hide",
+            "name": "IMPORTANT",
+            "type": "system"
+          },
+          {
+            "id": "TRASH",
+            "labelListVisibility": "labelHide",
+            "messageListVisibility": "hide",
+            "name": "TRASH",
+            "type": "system"
+          },
+          {
+            "id": "DRAFT",
+            "name": "DRAFT",
+            "type": "system"
+          },
+          {
+            "id": "SPAM",
+            "labelListVisibility": "labelHide",
+            "messageListVisibility": "hide",
+            "name": "SPAM",
+            "type": "system"
+          },
+          {
+            "id": "CATEGORY_FORUMS",
+            "labelListVisibility": "labelHide",
+            "messageListVisibility": "hide",
+            "name": "CATEGORY_FORUMS",
+            "type": "system"
+          },
+          {
+            "id": "CATEGORY_UPDATES",
+            "labelListVisibility": "labelHide",
+            "messageListVisibility": "hide",
+            "name": "CATEGORY_UPDATES",
+            "type": "system"
+          },
+          {
+            "id": "CATEGORY_PERSONAL",
+            "labelListVisibility": "labelHide",
+            "messageListVisibility": "hide",
+            "name": "CATEGORY_PERSONAL",
+            "type": "system"
+          },
+          {
+            "id": "CATEGORY_PROMOTIONS",
+            "labelListVisibility": "labelHide",
+            "messageListVisibility": "hide",
+            "name": "CATEGORY_PROMOTIONS",
+            "type": "system"
+          },
+          {
+            "id": "CATEGORY_SOCIAL",
+            "labelListVisibility": "labelHide",
+            "messageListVisibility": "hide",
+            "name": "CATEGORY_SOCIAL",
+            "type": "system"
+          },
+          {
+            "id": "YELLOW_STAR",
+            "name": "YELLOW_STAR",
+            "type": "system"
+          },
+          {
+            "id": "STARRED",
+            "labelListVisibility": "labelShow",
+            "messageListVisibility": "hide",
+            "name": "STARRED",
+            "type": "system"
+          },
+          {
+            "id": "UNREAD",
+            "name": "UNREAD",
+            "type": "system"
+          },
+          {
+            "id": "Label_1001",
+            "name": "Example Label 1",
+            "type": "user"
+          },
+          {
+            "id": "Label_1002",
+            "name": "Example Label 2",
+            "type": "user"
+          },
+          {
+            "id": "Label_1003",
+            "name": "Example Label 3",
+            "type": "user"
+          },
+          {
+            "id": "Label_1004",
+            "name": "Example Label 4",
+            "type": "user"
+          },
+          {
+            "id": "Label_1005",
+            "name": "Example Label 5",
+            "type": "user"
+          },
+          {
+            "id": "Label_1006",
+            "name": "Example Label 6",
+            "type": "user"
+          },
+          {
+            "id": "Label_1007",
+            "name": "Example Label 7",
+            "type": "user"
+          },
+          {
+            "id": "Label_1008",
+            "name": "Example Label 8",
+            "type": "user"
+          },
+          {
+            "id": "Label_1009",
+            "name": "Example Label 9",
+            "type": "user"
+          }
+        ]
+      }
+    },
+    "error": null,
+    "files": [],
+    "data_use": [
+      "no_training"
+    ]
+  }
+]

@@ -1,0 +1,52 @@
+[
+  {
+    "data": {
+      "successful": true,
+      "data": {
+        "created": "2026-12-01T00:00:00.000Z",
+        "creator": {
+          "email": "user@example.com",
+          "self": true
+        },
+        "description": "Example event description.",
+        "display_url": "https://www.google.com/calendar/event?eid=EXAMPLE_EVENT_LINK",
+        "end": {
+          "dateTime": "2026-12-15T14:00:00-06:00",
+          "timeZone": "America/Chicago"
+        },
+        "etag": "\"0000000000000001\"",
+        "eventType": "default",
+        "htmlLink": "https://www.google.com/calendar/event?eid=EXAMPLE_EVENT_LINK",
+        "iCalUID": "example-event-1@example.com",
+        "id": "evt1a2b3c4d5e6f7g8h9j0k1_20261212T170000Z",
+        "kind": "calendar#event",
+        "location": "Example location.",
+        "organizer": {
+          "email": "user@example.com",
+          "self": true
+        },
+        "originalStartTime": {
+          "dateTime": "2026-12-15T14:00:00-06:00",
+          "timeZone": "America/Chicago"
+        },
+        "recurringEventId": "evt1a2b3c4d5e6f7g8h9j0k1",
+        "reminders": {
+          "useDefault": true
+        },
+        "sequence": 0,
+        "start": {
+          "dateTime": "2026-12-15T14:00:00-06:00",
+          "timeZone": "America/Chicago"
+        },
+        "status": "confirmed",
+        "summary": "Example Event 1",
+        "updated": "2026-12-01T00:00:00.000Z"
+      }
+    },
+    "error": null,
+    "files": [],
+    "data_use": [
+      "no_training"
+    ]
+  }
+]

@@ -1,0 +1,28 @@
+[
+  {
+    "data": {
+      "successful": true,
+      "data": {
+        "messages": [
+          {
+            "display_url": "https://mail.google.com/mail/u/0/#inbox/1a2b3c4d5e6f7a8b",
+            "messageId": "1a2b3c4d5e6f7a8b",
+            "threadId": "1a2b3c4d5e6f7a8b"
+          },
+          {
+            "display_url": "https://mail.google.com/mail/u/0/#inbox/1a2b3c4d5e6f7a8c",
+            "messageId": "1a2b3c4d5e6f7a8c",
+            "threadId": "1a2b3c4d5e6f7a8c"
+          }
+        ],
+        "nextPageToken": "EXAMPLE_PAGE_TOKEN_1",
+        "resultSizeEstimate": 201
+      }
+    },
+    "error": null,
+    "files": [],
+    "data_use": [
+      "no_training"
+    ]
+  }
+]

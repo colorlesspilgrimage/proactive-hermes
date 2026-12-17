@@ -1,0 +1,16 @@
+[
+  {
+    "data": null,
+    "error": {
+      "code": "CONNECTION_REQUIRED",
+      "message": "Connect this app to continue.",
+      "family": "product",
+      "connector": "notion",
+      "connect_url": "https://portal.nousresearch.com/connect/EXAMPLE_CONNECT_LINK",
+      "connection_id": "ca_EXAMPLE_CONNECTION",
+      "hint": "Ask the user to open the link, then retry the call.",
+      "status": 409,
+      "request_id": "00000000-0000-4000-8000-000000000001"
+    }
+  }
+]
