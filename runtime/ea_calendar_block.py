@@ -29,13 +29,18 @@ from __future__ import annotations
 
 import argparse
 import json
-import os
 import sys
 from datetime import date, datetime, time, timedelta
 from pathlib import Path
+from typing import NoReturn
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))  # python -P / PYTHONSAFEPATH: the script folder is not on sys.path
-import phconf
+if __package__:   # inside Hermes: this profile's own copy, no sys.path edit
+    from . import connector_bridge, google_backend, phconf
+else:             # a script, or a flat test import
+    sys.path.insert(0, str(Path(__file__).resolve().parent))  # python -P / PYTHONSAFEPATH: the script folder is not on sys.path
+    import connector_bridge
+    import google_backend
+    import phconf
 
 TZ = phconf.tz()
 CAL = phconf.CFG["calendar"]["id"]
@@ -47,9 +52,16 @@ ALERT_MINUTES = 5
 ALERT_TITLE_CHARS = 60
 ACTION = "calendar_blocks"   # the authority every calendar write here is made under
 
+_OWNER_MESSAGES = {
+    "CONNECTION_REQUIRED": "Google connector is not connected; reconnect Google connector.",
+    "CONNECTION_EXPIRED": "Google connector connection expired; reconnect Google connector.",
+    "NO_TOKEN": "No Nous Portal sign-in for this profile; sign in to Nous and reconnect Google connector.",
+    "AUTH_ERROR": "Nous Portal sign-in was rejected; sign in to Nous and reconnect Google connector.",
+}
+
 
 def refused(key: str) -> dict | None:
-    """The logged refusal when the write may not go ahead, else None. Called before the Google service is built."""
+    """The logged refusal when the write may not go ahead, else None. Called before any backend/Google call."""
     ok, basis = phconf.authorize(ACTION)
     if ok:
         return None
@@ -57,16 +69,42 @@ def refused(key: str) -> dict | None:
     return {"status": "not_allowed", "action": ACTION, "authority": basis, "key": key}
 
 
-def out(obj: dict, code: int = 0) -> None:
+def out(obj: dict, code: int = 0) -> NoReturn:
     print(json.dumps(obj, ensure_ascii=False))
     sys.exit(code)
 
 
+class _BackendClient:
+    """Calendar operations through google_backend (the configured skill or connector provider).
+
+    The plugin never builds a raw Google service here; provider selection and credentials live behind
+    google_backend. calendar_list's private_extended_property narrows ownership lookups server-side.
+    """
+
+    def calendar_list(self, calendar_id, start=None, end=None, max_results=250, *,
+                      private_extended_property=None):
+        if private_extended_property is None:
+            return google_backend.calendar_list(calendar_id, start, end, max_results)
+        return google_backend.calendar_list(calendar_id, start, end, max_results,
+                                            private_extended_property=private_extended_property)
+
+    def calendar_get(self, calendar_id, event_id):
+        return google_backend.calendar_get(calendar_id, event_id)
+
+    def calendar_create(self, calendar_id, body):
+        return google_backend.calendar_create(calendar_id, body)
+
+    def calendar_patch(self, calendar_id, event_id, body):
+        return google_backend.calendar_patch(calendar_id, event_id, body)
+
+    def calendar_delete(self, calendar_id, event_id):
+        return google_backend.calendar_delete(calendar_id, event_id)
+
+
 def service():
-    os.environ.setdefault("HERMES_HOME", str(phconf.hermes_home()))
-    sys.path.insert(0, str(phconf.google_api().parent))
-    import google_api as g
-    return g.build_service("calendar", "v3")
+    """Return the calendar backend facade. Kept as a module seam: unit tests and legacy callers may replace it
+    with a Google-service-shaped fake, while production always goes through google_backend."""
+    return _BackendClient()
 
 
 def parse_dt(value: str) -> datetime:
@@ -74,16 +112,83 @@ def parse_dt(value: str) -> datetime:
     return dt if dt.tzinfo else dt.replace(tzinfo=TZ)
 
 
+def _iso(value) -> str:
+    return value.isoformat() if hasattr(value, "isoformat") and not isinstance(value, str) else str(value)
+
+
+def _legacy_events(svc):
+    """A raw Google-service-shaped fake (tests / legacy injected service), else None."""
+    events = getattr(svc, "events", None)
+    return events() if callable(events) else None
+
+
+def _list_events(svc, start=None, end=None, *, max_results=100, private_extended_property=None) -> list[dict]:
+    events = _legacy_events(svc)
+    if events is not None:
+        params = {"calendarId": CAL, "maxResults": max_results, "singleEvents": True}
+        if start is not None or end is not None:
+            params["orderBy"] = "startTime"
+        if start is not None:
+            params["timeMin"] = _iso(start)
+        if end is not None:
+            params["timeMax"] = _iso(end)
+        if private_extended_property is not None:
+            params["privateExtendedProperty"] = private_extended_property
+        return events.list(**params).execute().get("items", [])
+    return svc.calendar_list(CAL, start, end, max_results,
+                             private_extended_property=private_extended_property)
+
+
+def _get_event(svc, event_id) -> dict:
+    events = _legacy_events(svc)
+    if events is not None:
+        return events.get(calendarId=CAL, eventId=event_id).execute()
+    return svc.calendar_get(CAL, event_id)
+
+
+def _create_event(svc, body) -> dict:
+    events = _legacy_events(svc)
+    if events is not None:
+        return events.insert(calendarId=CAL, body=body).execute()
+    return svc.calendar_create(CAL, body)
+
+
+def _patch_event(svc, event_id, body) -> dict:
+    events = _legacy_events(svc)
+    if events is not None:
+        return events.patch(calendarId=CAL, eventId=event_id, body=body).execute()
+    return svc.calendar_patch(CAL, event_id, body)
+
+
+def _delete_event(svc, event_id) -> dict:
+    events = _legacy_events(svc)
+    if events is not None:
+        return events.delete(calendarId=CAL, eventId=event_id).execute() or {}
+    return svc.calendar_delete(CAL, event_id) or {}
+
+
+def _private_props(event: dict) -> dict:
+    extended = event.get("extendedProperties") if isinstance(event, dict) else None
+    private = extended.get("private") if isinstance(extended, dict) else None
+    return private if isinstance(private, dict) else {}
+
+
+def _is_mine(event: dict, key: str | None = None) -> bool:
+    private = _private_props(event)
+    if private.get("created_by") != CREATED_BY:
+        return False
+    if key is not None and private.get(TAG) != key:
+        return False
+    return True
+
+
 def busy(svc, start: datetime, end: datetime) -> list[dict]:
-    items = svc.events().list(
-        calendarId=CAL, timeMin=start.isoformat(), timeMax=end.isoformat(),
-        singleEvents=True, orderBy="startTime", maxResults=100,
-    ).execute().get("items", [])
+    items = _list_events(svc, start, end, max_results=100)
     rows = []
     for e in items:
         if e.get("status") == "cancelled" or e.get("transparency") == "transparent":
             continue
-        if "dateTime" not in e.get("start", {}):
+        if "dateTime" not in (e.get("start") or {}):
             continue  # all-day markers do not block time
         me = next((a for a in e.get("attendees", []) if a.get("self")), None)
         if me and me.get("responseStatus") == "declined":
@@ -96,13 +201,14 @@ def busy(svc, start: datetime, end: datetime) -> list[dict]:
     return rows
 
 
+def _find_by_key(svc, key: str) -> list[dict]:
+    """Events carrying this plugin key (not cancelled), regardless of the ownership marker."""
+    items = _list_events(svc, None, None, max_results=5, private_extended_property=f"{TAG}={key}")
+    return [e for e in items if e.get("status") != "cancelled" and _private_props(e).get(TAG) == key]
+
+
 def find_mine(svc, key: str) -> dict | None:
-    items = svc.events().list(
-        calendarId=CAL, privateExtendedProperty=f"{TAG}={key}",
-        showDeleted=False, maxResults=5, singleEvents=True,
-    ).execute().get("items", [])
-    items = [e for e in items if e.get("status") != "cancelled"
-             and e.get("extendedProperties", {}).get("private", {}).get("created_by") == CREATED_BY]
+    items = [e for e in _find_by_key(svc, key) if _is_mine(e, key)]
     return items[0] if items else None
 
 
@@ -114,6 +220,28 @@ def log(entry: dict) -> None:
                                 ensure_ascii=False) + "\n")
     except Exception:
         pass
+
+
+def _error_result(exc: Exception) -> dict:
+    """Safe JSON error mapping: no traceback, credentials, bodies or connect_url. Connector faults carry an
+    error_kind the health check can route: owner_actionable (reconnect), desk_fault or plugin_fault."""
+    is_connector = isinstance(exc, connector_bridge.ConnectorError)
+    if isinstance(exc, connector_bridge.ConnectorOwnerActionError) or (
+            is_connector and getattr(exc, "owner_actionable", False)):
+        code = str(getattr(exc, "code", "") or "AUTH_ERROR")
+        text = _OWNER_MESSAGES.get(code, f"Google connector needs attention ({code}); reconnect Google connector.")
+        return {"status": "error", "error_kind": "owner_actionable", "error": text}
+    if isinstance(exc, connector_bridge.ConnectorPluginError) or (
+            is_connector and getattr(exc, "category", "") == "plugin"):
+        code = str(getattr(exc, "code", "") or "PLUGIN_ERROR")
+        return {"status": "error", "error_kind": "plugin_fault",
+                "error": f"{code}: connector request failed"[:200]}
+    if isinstance(exc, connector_bridge.ConnectorGatewayFault) or (
+            is_connector and getattr(exc, "category", "") == "gateway"):
+        code = str(getattr(exc, "code", "") or "GATEWAY_ERROR")
+        return {"status": "error", "error_kind": "desk_fault",
+                "error": f"{code}: connector gateway unavailable"[:200]}
+    return {"status": "error", "error": f"{type(exc).__name__}: {exc}"[:400]}
 
 
 def cmd_free(a) -> None:
@@ -180,17 +308,17 @@ def cmd_create(a) -> None:
         "extendedProperties": {"private": {TAG: a.key, "created_by": CREATED_BY}},
     }
     if existing:
-        ev = svc.events().patch(calendarId=CAL, eventId=existing["id"], body=body).execute()
+        ev = _patch_event(svc, existing["id"], body)
         status = "updated"
     else:
-        ev = svc.events().insert(calendarId=CAL, body=body).execute()
+        ev = _create_event(svc, body)
         status = "created"
-    back = svc.events().get(calendarId=CAL, eventId=ev["id"]).execute()  # read-back, not trust
-    ok = back.get("visibility") == "private" and back.get("extendedProperties", {}).get("private", {}).get(TAG) == a.key
+    back = _get_event(svc, ev["id"])  # read-back, not trust
+    ok = back.get("visibility") == "private" and _private_props(back).get(TAG) == a.key
     result = {"status": status if ok else "unverified", "key": a.key, "id": back["id"],
-              "title": back.get("summary"), "start": back["start"].get("dateTime"),
-              "end": back["end"].get("dateTime"), "visibility": back.get("visibility"),
-              "calendar": back.get("organizer", {}).get("email")}
+              "title": back.get("summary"), "start": (back.get("start") or {}).get("dateTime"),
+              "end": (back.get("end") or {}).get("dateTime"), "visibility": back.get("visibility"),
+              "calendar": (back.get("organizer") or {}).get("email")}
     log({"kind": "calendar_block", **result})
     out(result, 0 if ok else 4)
 
@@ -217,14 +345,14 @@ def alert_body(key: str, title: str, at: datetime, notes: str = "") -> dict:
 def alert_ok(back: dict, key: str) -> bool:
     rem = back.get("reminders") or {}
     return (back.get("visibility") == "private"
-            and back.get("extendedProperties", {}).get("private", {}).get(TAG) == key
+            and _private_props(back).get(TAG) == key
             and rem.get("useDefault") is False
             and {"method": "popup", "minutes": 0} in (rem.get("overrides") or []))
 
 
 def make_alert(svc, key: str, title: str, at: datetime, notes: str = "") -> tuple[dict, int]:
     """Create or update (idempotent by key) and read back. Returns (result, exit code). Refuses (exit 5) without
-    calendar_blocks authority, before touching `svc`."""
+    calendar_blocks authority, before touching the calendar backend."""
     if not key.startswith("ea:"):
         return {"status": "error", "error": "key must start with 'ea:'"}, 2
     if not (title or "").strip():
@@ -235,17 +363,17 @@ def make_alert(svc, key: str, title: str, at: datetime, notes: str = "") -> tupl
     body = alert_body(key, title, at, notes)
     existing = find_mine(svc, key)  # only events this plugin created
     if existing:
-        ev = svc.events().patch(calendarId=CAL, eventId=existing["id"], body=body).execute()
+        ev = _patch_event(svc, existing["id"], body)
         status = "updated"
     else:
-        ev = svc.events().insert(calendarId=CAL, body=body).execute()
+        ev = _create_event(svc, body)
         status = "created"
-    back = svc.events().get(calendarId=CAL, eventId=ev["id"]).execute()  # read-back, not trust
+    back = _get_event(svc, ev["id"])  # read-back, not trust
     ok = alert_ok(back, key)
     result = {"status": status if ok else "unverified", "key": key, "id": back["id"],
-              "title": back.get("summary"), "start": back["start"].get("dateTime"),
-              "end": back["end"].get("dateTime"), "visibility": back.get("visibility"),
-              "reminders": back.get("reminders"), "calendar": back.get("organizer", {}).get("email")}
+              "title": back.get("summary"), "start": (back.get("start") or {}).get("dateTime"),
+              "end": (back.get("end") or {}).get("dateTime"), "visibility": back.get("visibility"),
+              "reminders": back.get("reminders"), "calendar": (back.get("organizer") or {}).get("email")}
     log({"kind": "calendar_alert", **result})
     return result, (0 if ok else 4)
 
@@ -257,7 +385,7 @@ def cmd_alert(a) -> None:
         out({"status": "error", "error": "--at must be an ISO date and time"}, 2)
     if not a.key.startswith("ea:"):
         out({"status": "error", "error": "key must start with 'ea:'"}, 2)
-    denied = refused(a.key)   # before service(): a refusal never builds a Google client
+    denied = refused(a.key)   # before service(): a refusal never touches the backend
     if denied:
         out(denied, 5)
     result, code = make_alert(service(), a.key, a.title, at, a.notes or "")
@@ -267,15 +395,17 @@ def cmd_alert(a) -> None:
 def cmd_mine(a) -> None:
     svc = service()
     now = datetime.now(TZ)
-    items = svc.events().list(
-        calendarId=CAL, timeMin=(now - timedelta(days=1)).isoformat(),
-        timeMax=(now + timedelta(days=a.days)).isoformat(), privateExtendedProperty=f"created_by={CREATED_BY}",
-        singleEvents=True, orderBy="startTime", maxResults=100,
-    ).execute().get("items", [])
-    out({"status": "ok", "blocks": [{
-        "key": e.get("extendedProperties", {}).get("private", {}).get(TAG), "id": e["id"],
-        "title": e.get("summary"), "start": e["start"].get("dateTime"), "end": e["end"].get("dateTime"),
-        "visibility": e.get("visibility")} for e in items]})
+    items = _list_events(svc, now - timedelta(days=1), now + timedelta(days=a.days), max_results=100,
+                         private_extended_property=f"created_by={CREATED_BY}")
+    blocks = []
+    for e in items:
+        if not _is_mine(e):
+            continue
+        blocks.append({
+            "key": _private_props(e).get(TAG), "id": e["id"],
+            "title": e.get("summary"), "start": (e.get("start") or {}).get("dateTime"),
+            "end": (e.get("end") or {}).get("dateTime"), "visibility": e.get("visibility")})
+    out({"status": "ok", "blocks": blocks})
 
 
 def cmd_delete(a) -> None:
@@ -285,12 +415,13 @@ def cmd_delete(a) -> None:
         log({"kind": "calendar_not_allowed", "key": a.key, "action": phconf.CLEANUP, "authority": basis})
         out({"status": "not_allowed", "action": phconf.CLEANUP, "authority": basis, "key": a.key}, 5)
     svc = service()
-    ev = find_mine(svc, a.key)
-    if not ev:
+    candidates = _find_by_key(svc, a.key)
+    if not candidates:
         out({"status": "not_found", "key": a.key})
-    if ev.get("extendedProperties", {}).get("private", {}).get("created_by") != CREATED_BY:
+    ev = next((e for e in candidates if _is_mine(e, a.key)), None)
+    if ev is None:
         out({"status": "refused", "error": "not a Proactive Hermes block"}, 2)
-    svc.events().delete(calendarId=CAL, eventId=ev["id"]).execute()
+    _delete_event(svc, ev["id"])
     log({"kind": "calendar_block_deleted", "key": a.key, "id": ev["id"]})
     out({"status": "deleted", "key": a.key, "id": ev["id"]})
 
@@ -369,7 +500,7 @@ def main() -> None:
     except SystemExit:
         raise
     except Exception as exc:
-        out({"status": "error", "error": f"{type(exc).__name__}: {exc}"[:400]}, 4)
+        out(_error_result(exc), 4)
 
 
 if __name__ == "__main__":
