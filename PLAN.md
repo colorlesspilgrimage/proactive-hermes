@@ -190,3 +190,21 @@ A user who has only the Nous Portal `gmail` and `googlecalendar` connectors conn
 ## Suggested delivery
 
 Branch from `main`: `feat/connector-backend`. Keep M0 findings in a short `docs/connector-contract.md` or append to this plan; one commit per milestone. Open a PR against `main` of the fork when M1–M3 are green, and optionally an upstream PR once proven.
+
+## Delivery waves (working note)
+
+Work lands on the integration branch `feat/connector-backend` one wave at a time. Every stream runs in its own
+git worktree/branch cut from the freshly merged integration branch; a merger resolves conflicts, runs the full
+gate and pushes before the next wave is cut. Each stream edits only the files it owns.
+
+| Wave | Stream | Milestones | Owned files |
+|---|---|---|---|
+| 0 | M0 spike | M0 | `docs/connector-contract.md`, `tests/fixtures/connectors/`, `scripts/connector_probe.py` |
+| 1 | M1 backend | M1 | `runtime/google_backend.py`, `runtime/connector_bridge.py`, `runtime/google_connector.py`, `runtime/phconf.py`, `tests/test_google_backend.py`, `tests/test_connector_bridge.py` |
+| 2 | A gmail | M2 | `runtime/ea_mail_gate.py`, `runtime/radar_context.py`, `runtime/ea_resolve.py`, `tests/test_radar_gate.py`, `tests/test_resolve*.py`, `tests/test_gmail_connector.py` |
+| 2 | B calendar | M3 (data path) | `runtime/ea_calendar_block.py`, `runtime/gcal_full.py`, `tests/test_meeting_prep.py`, `tests/test_calendar_connector.py` |
+| 2 | C glue | M2/M3 prompts + M4 | `runtime/ea_lookahead.py`, `runtime/ea_health.py`, `runtime/ph_doctor.py`, `runtime/mail_idle.py`, `cli.py`, `jobs.py`, `presets/juan.json`, `after-install.md`, `README.md`, `tests/test_lookahead.py`, `tests/test_doctor.py`, `tests/test_mail_idle.py`, `tests/test_setup*.py`, `tests/test_glue_connector.py` |
+| 3 | M5 verify | M5 | connector-mode integration/security tests, `README.md`, `PLAN.md` final status |
+
+Acceptance gates for every wave: `python3 -m unittest discover -s tests -t .` green, existing skill-backend
+behavior unchanged when `google.backend: skill`, no network in unit tests.
