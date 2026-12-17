@@ -11,7 +11,6 @@ from contextlib import closing, redirect_stdout
 from datetime import datetime, timedelta
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "runtime"))
@@ -70,8 +69,7 @@ class ProbeTests(unittest.TestCase):
             {'id': '1a00000000000001', 'date': 'Fri, 7 Feb 2025 13:37:00 -0500', 'labels': ['INBOX'],
              'from': f'Sam <{EMAIL}>', 'to': 'alex@acme.example', 'subject': 'Backup Review'},
         ]
-        self.runner = Mock(side_effect=lambda *args, **kw: SimpleNamespace(
-            returncode=0, stdout=json.dumps(self.mail), stderr=''))
+        self.backend = Mock(side_effect=lambda query, max_results=8: json.loads(json.dumps(self.mail)))
 
     def write_json(self, name, value):
         (self.tmp / name).write_text(json.dumps(value), encoding='utf-8')
@@ -80,7 +78,7 @@ class ProbeTests(unittest.TestCase):
         out = io.StringIO()
         search = resolve.search_gmail
         with patch.object(resolve, 'search_gmail', side_effect=lambda *a, **kw:
-                          search(*a, **kw, runner=self.runner)), redirect_stdout(out):
+                          search(*a, **kw, search=self.backend)), redirect_stdout(out):
             code = resolve.main(['probe', '--key', 'verify-sam', '--act', 'send', '--who', WHO,
                                  '--email', EMAIL, '--terms', ','.join(TERMS), *args])
         self.assertEqual(code, 0)
@@ -135,11 +133,11 @@ class ProbeTests(unittest.TestCase):
         self.assertTrue(connect.call_args.kwargs['uri'])
         self.assertEqual({hit['snippet'] for hit in hits}, {'Cloud Backup live user', 'Restore Plan live assistant'})
 
-    def test_gmail_runner_failure_is_a_gap(self):
-        self.runner.side_effect = OSError('mail unavailable')
+    def test_gmail_backend_failure_is_a_gap(self):
+        self.backend.side_effect = OSError('mail unavailable')
         data = json.loads(self.cli())
         self.assertEqual(data['mail'], [])
-        self.assertTrue(any('gmail' in gap.lower() for gap in data['gaps']))
+        self.assertIn('gmail: OSError', data['gaps'])
 
     def test_malformed_sources_become_gaps_without_hiding_other_ledgers(self):
         (self.tmp / 'promises.json').write_text('{', encoding='utf-8')
@@ -186,23 +184,21 @@ class ProbeTests(unittest.TestCase):
         self.assertEqual(resolve.build_next('book', resolve.extract_pointers(''), TERMS, [])[-1],
                          {'tool': 'ea_calendar_block.py', 'args': ['free']})
 
-    def test_no_mail_means_zero_runner_calls(self):
+    def test_no_mail_means_zero_backend_calls(self):
         self.assertEqual(json.loads(self.cli('--no-mail'))['mail'], [])
-        self.runner.assert_not_called()
+        self.backend.assert_not_called()
 
-    def test_gmail_disabled_means_zero_runner_calls(self):
+    def test_gmail_disabled_means_zero_backend_calls(self):
         with patch.dict(resolve.phconf.CFG["mail"], gmail_api=False):
             self.assertEqual(json.loads(self.cli())['mail'], [])
-        self.runner.assert_not_called()
+        self.backend.assert_not_called()
 
-    def test_only_read_argv_and_already_done_after_since(self):
+    def test_only_read_query_and_already_done_after_since(self):
         data = json.loads(self.cli('--since', '2025-02-09T13:37:00-05:00'))
         self.assertEqual(data['already_done']['id'], '1a00000000000004')
         self.assertEqual(json.loads(self.cli('--ref', SOURCE))['already_done']['id'], '1a00000000000004')
-        for call in self.runner.call_args_list:
-            argv = call.args[0]
-            self.assertEqual(argv[2:4], ['gmail', 'search'])
-            self.assertEqual(argv[1], str(self.google_api))
-            self.assertEqual(argv[4:], [f'(from:{EMAIL} OR to:{EMAIL}) newer_than:21d', '--max', '8'])
-            self.assertFalse({'send', 'reply', 'modify'}.intersection(argv))
-            self.assertEqual(call.kwargs['timeout'], 60)
+        for call in self.backend.call_args_list:
+            query = call.args[0]
+            self.assertEqual(query, f'(from:{EMAIL} OR to:{EMAIL}) newer_than:21d')
+            self.assertEqual(call.kwargs, {'max_results': 8})
+            self.assertFalse({'send', 'reply', 'modify'}.intersection(query.split()))
