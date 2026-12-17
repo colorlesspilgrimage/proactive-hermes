@@ -1,0 +1,13 @@
+[
+  {
+    "data": null,
+    "error": {
+      "code": "TOOL_NOT_FOUND",
+      "message": "This tool does not exist.",
+      "family": "product",
+      "connector": "gmail",
+      "status": 404,
+      "request_id": "00000000-0000-4000-8000-000000000003"
+    }
+  }
+]

@@ -1,0 +1,14 @@
+[
+  {
+    "data": null,
+    "error": {
+      "code": "INVALID_ARGUMENTS",
+      "message": "Invalid request data provided\n- Following fields are missing: {'message_id'}",
+      "family": "product",
+      "connector": "gmail",
+      "hint": "Check the tool's input schema and retry with corrected arguments.",
+      "status": 422,
+      "request_id": "00000000-0000-4000-8000-000000000002"
+    }
+  }
+]

@@ -1,0 +1,19 @@
+[
+  {
+    "data": {
+      "successful": true,
+      "data": {
+        "account_id": "user@example.com",
+        "display_name": "user@example.com",
+        "email": "user@example.com",
+        "primary_calendar_id": "user@example.com",
+        "time_zone": "America/Chicago"
+      }
+    },
+    "error": null,
+    "files": [],
+    "data_use": [
+      "no_training"
+    ]
+  }
+]

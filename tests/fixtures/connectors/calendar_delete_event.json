@@ -1,0 +1,17 @@
+[
+  {
+    "data": {
+      "successful": true,
+      "data": {
+        "response_data": {
+          "status": "success"
+        }
+      }
+    },
+    "error": null,
+    "files": [],
+    "data_use": [
+      "no_training"
+    ]
+  }
+]

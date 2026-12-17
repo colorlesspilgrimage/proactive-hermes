@@ -17,9 +17,10 @@ from pathlib import Path
 from tempfile import NamedTemporaryFile
 
 if __package__:   # inside Hermes: this profile's own copy (hermes_plugins.<slug>.runtime), no sys.path
-    from . import phconf
+    from . import google_backend, phconf
 else:             # a script, or a flat test import
     sys.path.insert(0, str(Path(__file__).resolve().parent))  # python -P / PYTHONSAFEPATH: the script folder is not on sys.path
+    import google_backend
     import phconf
 RESOLVABLE = {"send", "reply", "intro", "questions", "followup", "book", "decide", "pay"}
 FRESH = timedelta(hours=48)
@@ -468,9 +469,7 @@ def _addresses(header) -> set[str]:
     return {addr.lower() for _, addr in getaddresses([_text(header)]) if addr}
 
 
-def search_gmail(email, who, runner=None, *, since=None, before=None, origin_ids=()) -> dict:
-    import subprocess
-
+def search_gmail(email, who, *, since=None, before=None, origin_ids=(), search=None) -> dict:
     empty = {"mail": [], "already_done": None, "gaps": []}
     address = _text(email).strip()
     if not address:
@@ -481,19 +480,11 @@ def search_gmail(email, who, runner=None, *, since=None, before=None, origin_ids
     before_at = _timestamp(before)
     if before_at:
         query += f" before:{int(before_at.timestamp())}"
-    script = phconf.google_api()
-    argv = [sys.executable, str(script), "gmail", "search", query, "--max", "8"]
-    kwargs = {"capture_output": True, "text": True, "timeout": 60}
+    run = search or google_backend.gmail_search
     try:
-        if runner is None:
-            # The google-workspace skill's own wrapper signs in with its own token; this script never opens,
-            # copies or refreshes that token itself (catalog rule 11).
-            result = subprocess.run(argv, **kwargs)
-        else:
-            result = runner(argv, **kwargs)
-        if result.returncode:
-            return {**empty, "gaps": [f"gmail: search exited {result.returncode}"]}
-        headers = json.loads(result.stdout)
+        # The backend owns the transport: the skill provider runs google_api.py with its own token, the
+        # connector provider uses the Nous connector bridge. This script never opens or refreshes a token.
+        headers = run(query, max_results=8)
         if not isinstance(headers, list) or not all(isinstance(h, dict) for h in headers):
             raise ValueError("Unexpected Gmail headers.")
     except Exception as exc:

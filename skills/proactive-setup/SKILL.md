@@ -42,9 +42,9 @@ Never ask what Hermes already knows. Before any question:
 hermes proactive questions
 ```
 
-Its `known` block has what the system found (name, timezone, mail accounts, Google Workspace, OpenAI key). Add what you know yourself: the user's name and preferences from your memory and user profile, connected Slack or Linear (tool_search "slack search messages", "linear issues"), work emails from their mail accounts. Send it as ONE message, for example:
+Its `known` block has what the system found (name, timezone, mail accounts, Google connector status, OpenAI key). Add what you know yourself: the user's name and preferences from your memory and user profile, connected Slack or Linear (tool_search "slack search messages", "linear issues"), work emails from their mail accounts. Send it as ONE message, for example:
 
-> "Here is what I have: Alex, Europe/Berlin, Gmail and Calendar connected, Slack connected, OpenAI key found. All correct?"
+> "Here is what I have: Alex, Europe/Berlin, Gmail and Calendar connected through the Nous Portal connector, Slack connected, OpenAI key found. All correct?"
 
 Then ask only the questions in `questions` that are still open, one at a time, skipping ones that no longer apply (no Slack means no channels and no daily call). Give each a short reason, for example "Quiet hours? (so nothing buzzes you at night)".
 
@@ -53,7 +53,9 @@ For "My own", also ask:
 - How often to check mail (every 15, 30 or 60 minutes)?
 - Track promises you make in mail and Slack? Weekly review on which day?
 
-**Instant mail push (optional, after the mailboxes are chosen).** Say it plainly, once: "By default I check your mail every 15 minutes. If you want, a mailbox can wake me within 1 to 3 minutes of new mail. That needs an app password for that mailbox, which you paste into Hermes's settings, never into this chat. Want it for any mailbox?" If yes, per mailbox:
+**Google (Gmail and Google Calendar) in this fork.** The fork defaults to Hermes's hosted Nous Portal `gmail` and `googlecalendar` connectors (`google.backend: connector`, preset `juan`). Ask the Google transport question (`google.backend`, yes = Nous Portal connector, no = google-workspace skill) and explain: connector mode needs no Google Cloud project, OAuth client, token file or app password; Gmail is checked every 15 minutes with no instant push, so do not ask for a Gmail app password or push slot in connector mode. App passwords/push slots apply only when they opt out to the `google-workspace` skill backend or want push for another himalaya mailbox.
+
+**Instant mail push (optional, after the mailboxes are chosen).** Say it plainly, once: "By default I check your mail every 15 minutes. If you want, a mailbox can wake me within 1 to 3 minutes of new mail. That needs an app password for that mailbox, which you paste into Hermes's settings, never into this chat. Want it for any mailbox?" (In connector mode, the connected Gmail box has no app password and stays on 15-minute checks; this applies only to the google-workspace skill backend or other himalaya mailboxes.) If yes, per mailbox:
 
 1. Make an app password (a separate password just for Hermes, which they can revoke any time):
    - Gmail: open myaccount.google.com/apppasswords. 2-Step Verification must be on. Work or school accounts, Advanced Protection and security key only accounts may not offer app passwords.

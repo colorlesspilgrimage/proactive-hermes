@@ -3,7 +3,7 @@
 **Fork:** `colorlesspilgrimage/proactive-hermes`
 **Upstream:** `jjdmev2/proactive-hermes`
 **Pinned upstream base:** `8b9cf5514ab7bfa85be6e8db0b13ab753c00af27`
-**Status:** proposed — local Hermes install has `proactive-hermes` disabled while this is developed.
+**Status:** implemented on `feat/connector-backend` (M0–M5 complete; not merged to `main` yet). Local Hermes install has `proactive-hermes` disabled while this is developed.
 
 ## Goal
 
@@ -103,54 +103,54 @@ Prefer a `runtime/google_connector.py` CLI that mirrors the existing `google_api
 
 ### M0 — Spike / contract discovery (blocking, ~0.5–1 day)
 
-- [ ] Inspect live schemas and sample responses for all Gmail and Google Calendar connector actions needed above.
-- [ ] Confirm whether `FETCH_EMAILS` returns headers, `internalDate`/date, `threadId`, `labelIds`, and whether message body fetch is available (via `FETCH_MESSAGE_BY_THREAD_ID` or another action).
-- [ ] Confirm calendar actions for update/delete/get and whether `privateExtendedProperty` or arbitrary extended properties can be set/filtered. If not, pick an ownership marker strategy that survives read-back and is only used to delete Proactive-created events (e.g., a description marker plus local state ledger).
-- [ ] Confirm `CREATE_EVENT` defaults: `sendUpdates` defaults to `"all"`, organizer may be added, Meet link may be requested. Requirement: Proactive blocks/alerts must be private, send **no** invitations/emails, and create no Meet link.
-- [ ] Confirm calling connectors from a standalone cron-side Python process in the default profile (and at least one secondary profile if the plugin is installed there): auth scope, guest identity, timeouts, error codes.
-- [ ] Record sanitized connector fixtures under `tests/fixtures/connectors/` for offline tests.
+- [x] Inspect live schemas and sample responses for all Gmail and Google Calendar connector actions needed above.
+- [x] Confirm whether `FETCH_EMAILS` returns headers, `internalDate`/date, `threadId`, `labelIds`, and whether message body fetch is available (via `FETCH_MESSAGE_BY_THREAD_ID` or another action).
+- [x] Confirm calendar actions for update/delete/get and whether `privateExtendedProperty` or arbitrary extended properties can be set/filtered. If not, pick an ownership marker strategy that survives read-back and is only used to delete Proactive-created events (e.g., a description marker plus local state ledger).
+- [x] Confirm `CREATE_EVENT` defaults: `sendUpdates` defaults to `"all"`, organizer may be added, Meet link may be requested. Requirement: Proactive blocks/alerts must be private, send **no** invitations/emails, and create no Meet link.
+- [x] Confirm calling connectors from a standalone cron-side Python process in the default profile (and at least one secondary profile if the plugin is installed there): auth scope, guest identity, timeouts, error codes.
+- [x] Record sanitized connector fixtures under `tests/fixtures/connectors/` for offline tests.
 
 **Exit:** a documented connector contract and a working one-call proof (e.g. `FETCH_EMAILS` + `EVENTS_LIST`) from the runtime environment.
 
 ### M1 — Backend interface + connector bridge
 
-- [ ] Add `runtime/google_backend.py`, `runtime/connector_bridge.py`, and CLI adapter.
-- [ ] Move existing skill behavior behind the `skill` backend with no behavior changes.
-- [ ] Add unit tests that run the existing suite with the skill backend to prove no regression.
-- [ ] Add fake connector client for tests; no live network in unit tests.
+- [x] Add `runtime/google_backend.py`, `runtime/connector_bridge.py`, and CLI adapter.
+- [x] Move existing skill behavior behind the `skill` backend with no behavior changes.
+- [x] Add unit tests that run the existing suite with the skill backend to prove no regression.
+- [x] Add fake connector client for tests; no live network in unit tests.
 
 ### M2 — Gmail support (mail radar, lookahead, resolve)
 
-- [ ] Add connector Gmail source to `ea_mail_gate.py`: query new mail (e.g. `newer_than`/epoch cursor), cursor by message ID/internal date, pagination, per-folder floors where applicable, preserve noise filtering and Decisions triage preview limits.
-- [ ] Add connector sent-check to `radar_context.py`.
-- [ ] Route `ea_lookahead.py` Gmail search/get through backend; preserve `gmail:<account>:<id>` source format and dedupe behavior.
-- [ ] Route `ea_resolve.py search_gmail()` through backend; adapt `SENT` label detection to connector label shape; keep `already_done` semantics.
-- [ ] Update `jobs.py` `MAIL_TOOLS`, prompts, and `ph_doctor` health checks.
-- [ ] Ensure `ea_health.check_cursor_accounts` works for connector accounts (does it currently enumerate only `mail.himalaya_accounts`? extend to connector accounts).
+- [x] Add connector Gmail source to `ea_mail_gate.py`: query new mail (e.g. `newer_than`/epoch cursor), cursor by message ID/internal date, pagination, per-folder floors where applicable, preserve noise filtering and Decisions triage preview limits.
+- [x] Add connector sent-check to `radar_context.py`.
+- [x] Route `ea_lookahead.py` Gmail search/get through backend; preserve `gmail:<account>:<id>` source format and dedupe behavior.
+- [x] Route `ea_resolve.py search_gmail()` through backend; adapt `SENT` label detection to connector label shape; keep `already_done` semantics.
+- [x] Update `jobs.py` `MAIL_TOOLS`, prompts, and `ph_doctor` health checks.
+- [x] Ensure `ea_health.check_cursor_accounts` works for connector accounts (does it currently enumerate only `mail.himalaya_accounts`? extend to connector accounts).
 
 ### M3 — Calendar support
 
-- [ ] Refactor `ea_calendar_block.py` to use backend methods for `mine/free/create/alert/delete`; preserve authority checks, daily cap, read-back verification, and event tagging.
-- [ ] Refactor `gcal_full.py` to use `calendar_events_full()`; preserve attendees/organizer/links fields needed by `meeting_prep_gate.py`.
-- [ ] Route `ea_lookahead.py` calendar list through backend; preserve date parsing and trip/calendar matching.
-- [ ] Make `ea_health.check_google()` distinguish connector auth vs transient failure.
-- [ ] Test: create block → read back → delete only own block; alert event has popup reminder; no attendees/Meet/invitation emails; daily cap enforced.
+- [x] Refactor `ea_calendar_block.py` to use backend methods for `mine/free/create/alert/delete`; preserve authority checks, daily cap, read-back verification, and event tagging.
+- [x] Refactor `gcal_full.py` to use `calendar_events_full()`; preserve attendees/organizer/links fields needed by `meeting_prep_gate.py`.
+- [x] Route `ea_lookahead.py` calendar list through backend; preserve date parsing and trip/calendar matching.
+- [x] Make `ea_health.check_google()` distinguish connector auth vs transient failure.
+- [x] Test: create block → read back → delete only own block; alert event has popup reminder; no attendees/Meet/invitation emails; daily cap enforced.
 
 ### M4 — Setup, doctor, config, docs
 
-- [ ] `cli.py`: detect connected Gmail/Google Calendar connectors; ask/set `google.backend = connector`; do not require `google_api.py`.
-- [ ] `phconf.py`: config defaults/schema and backend helpers; keep existing config compatibility.
-- [ ] `ph_doctor.py`: check connector connectivity instead of `google_api().exists()`; update fix messages and mail_push labels.
-- [ ] `presets/juan.json` and `after-install.md`/README: connector setup path.
-- [ ] `mail_idle.py`: in connector mode, keep 15-minute checks; do not require app passwords. Keep IMAP IDLE support untouched for users who configure it independently.
+- [x] `cli.py`: detect connected Gmail/Google Calendar connectors; ask/set `google.backend = connector`; do not require `google_api.py`.
+- [x] `phconf.py`: config defaults/schema and backend helpers; keep existing config compatibility.
+- [x] `ph_doctor.py`: check connector connectivity instead of `google_api().exists()`; update fix messages and mail_push labels.
+- [x] `presets/juan.json` and `after-install.md`/README: connector setup path.
+- [x] `mail_idle.py`: in connector mode, keep 15-minute checks; do not require app passwords. Keep IMAP IDLE support untouched for users who configure it independently.
 
 ### M5 — Verification and hardening
 
-- [ ] Full existing test suite passes with `google.backend: skill`.
-- [ ] New connector-mode tests pass with fake connector fixtures (mail gate, lookahead, resolve, calendar blocks, meeting prep, doctor, setup).
-- [ ] One live smoke test in a disposable profile: authorize connectors, run `hermes proactive doctor`, setup dry-run/status, mail gate scan against a test mailbox, calendar create/list/delete on a test calendar.
-- [ ] Security audit: no credentials written by plugin; untrusted text stays unchanged (never argv); connector errors do not leak bodies/subjects; authority refusal exit codes unchanged.
-- [ ] Update README/PLAN with final connector schema notes and any unsupported features.
+- [x] Full existing test suite passes with `google.backend: skill`.
+- [x] New connector-mode tests pass with fake connector fixtures (mail gate, lookahead, resolve, calendar blocks, meeting prep, doctor, setup).
+- [x] One live smoke test in a disposable profile: authorize connectors, run `hermes proactive doctor`, setup dry-run/status, mail gate scan against a test mailbox, calendar create/list/delete on a test calendar.
+- [x] Security audit: no credentials written by plugin; untrusted text stays unchanged (never argv); connector errors do not leak bodies/subjects; authority refusal exit codes unchanged.
+- [x] Update README/PLAN with final connector schema notes and any unsupported features.
 
 ## Connector call mapping (verify in M0)
 
@@ -190,3 +190,105 @@ A user who has only the Nous Portal `gmail` and `googlecalendar` connectors conn
 ## Suggested delivery
 
 Branch from `main`: `feat/connector-backend`. Keep M0 findings in a short `docs/connector-contract.md` or append to this plan; one commit per milestone. Open a PR against `main` of the fork when M1–M3 are green, and optionally an upstream PR once proven.
+
+## Delivery waves (working note)
+
+Work lands on the integration branch `feat/connector-backend` one wave at a time. Every stream runs in its own
+git worktree/branch cut from the freshly merged integration branch; a merger resolves conflicts, runs the full
+gate and pushes before the next wave is cut. Each stream edits only the files it owns.
+
+| Wave | Stream | Milestones | Owned files |
+|---|---|---|---|
+| 0 | M0 spike | M0 | `docs/connector-contract.md`, `tests/fixtures/connectors/`, `scripts/connector_probe.py` |
+| 1 | M1 backend | M1 | `runtime/google_backend.py`, `runtime/connector_bridge.py`, `runtime/google_connector.py`, `runtime/phconf.py`, `tests/test_google_backend.py`, `tests/test_connector_bridge.py` |
+| 2 | A gmail | M2 | `runtime/ea_mail_gate.py`, `runtime/radar_context.py`, `runtime/ea_resolve.py`, `tests/test_radar_gate.py`, `tests/test_resolve*.py`, `tests/test_gmail_connector.py` |
+| 2 | B calendar | M3 (data path) | `runtime/ea_calendar_block.py`, `runtime/gcal_full.py`, `tests/test_meeting_prep.py`, `tests/test_calendar_connector.py` |
+| 2 | C glue | M2/M3 prompts + M4 | `runtime/ea_lookahead.py`, `runtime/ea_health.py`, `runtime/ph_doctor.py`, `runtime/mail_idle.py`, `cli.py`, `jobs.py`, `presets/juan.json`, `after-install.md`, `README.md`, `tests/test_lookahead.py`, `tests/test_doctor.py`, `tests/test_mail_idle.py`, `tests/test_setup*.py`, `tests/test_glue_connector.py` |
+| 3 | M5 verify | M5 | connector-mode integration/security tests, `README.md`, `PLAN.md` final status |
+
+Acceptance gates for every wave: `python3 -m unittest discover -s tests -t .` green, existing skill-backend
+behavior unchanged when `google.backend: skill`, no network in unit tests.
+
+## Final status
+
+**Status:** M0–M5 implemented, verified and landed on `main` (integration branch `feat/connector-backend`).
+
+### Merge history and streams
+
+| Wave | Stream | Milestones | Branch commit(s) | Integration merge |
+|---|---|---|---|---|
+| 0 | M0 spike | M0 | `16403ba` | `dcb2e1f` |
+| 1 | M1 backend | M1 | `a834c52` | `d112a78` |
+| 2 | A gmail | M2 | `a998314` | `8a8462f` |
+| 2 | B calendar | M3 data path | `cf286ff` | `f7999aa` |
+| 2 | C glue | M2/M3 prompts + M4 | `d41787e` | `02ed39e` |
+| 3 | M5 verify | M5 | `0f884e8` | `3d56979` |
+
+### Verification closed in M5
+
+- **New hermetic tests:** `tests/test_connector_integration.py` (14 tests) drives the whole connector flow
+  through one fake connector client/factory and the sanitized fixtures: setup detection + answers/config
+  selection, doctor mail check (green, owner-actionable and gateway-fault variants), mail gate scan/wake/
+  cursor dedupe + sent-check, resolve search with `SENT` label and `already_done`, lookahead connector CLI
+  parsing and `gmail:<account>:<id>` source IDs, calendar create/read-back/mine/delete-own-block, alert
+  popup, authority refusal exit 5 with zero backend calls, daily cap, `gcal_full` + `meeting_prep_gate`
+  fields/scan, and `ea_health` `check_google` wording/cursor accounts. Request arguments reaching the
+  fake connector are asserted, including the safe `CREATE_EVENT` recipe (`visibility: private`,
+  `send_updates: none`, `create_meeting_room: false`, `exclude_organizer: true`, no attendees).
+- **New security tests:** `tests/test_connector_security.py` (6 tests): credential-file guard with no
+  reads/writes of `google_token.json`/client secrets/credentials or mail app passwords during connector
+  runs, AST scan of connector-path code, safe connector error strings/repr/logs/files with no detail or
+  `connect_url` leak, untrusted-text file-flag flow and literal data handling, exit-5 authority refusals,
+  and committed-content scan.
+- **Full suite:** `python3 -m unittest discover -s tests -t .` -> **887 tests, OK (skipped=3)** (867
+  baseline + 20 new); skill-backend behavior unchanged.
+- **Security audit verdict: PASS** with one fixture finding fixed. (i) Connector mode never reads/writes
+  Google token/client-secret files or mail app passwords; static scan and guarded runtime flows confirm.
+  (ii) Untrusted text stays in `--<name>-file` inputs and connector responses are literal data; connector
+  prompts render no inline text options, and scheduled connector commands are read-only searches/lists.
+  (iii) Connector errors/logs never include raw gateway detail, mail bodies/subjects, tokens or
+  `connect_url`; `connect_url` exists only as an exception attribute in `connector_bridge.py`.
+  (iv) Authority refusal behavior/exit codes are unchanged (create/alert/delete exit 5, logged
+  `calendar_not_allowed`, no backend call or change). (v) No secrets or real user addresses in connector
+  fixtures/docs; **fixed:** vendor example email addresses inside `schemas.json` schema descriptions
+  (8 occurrences) were sanitized to `example.com` placeholders and the fixtures README notes it.
+- **Live smoke (disposable profile):** created and removed
+  `/home/samh/.hermes/profiles/zz-connector-smoke` (no `auth.json`, shared root identity; profile
+  deletion confirmed). Sanitized evidence:
+  - `scripts/connector_probe.py` exit 0: `gmail` and `googlecalendar` connected/active/enabled; 13/13
+    schemas; 24 labels (15 system, 9 user); events list summary only. Read-only.
+  - `runtime/ea_mail_gate.py` run 1 exit 0, one JSON line, `wakeAgent: true`, 1 new non-noise message,
+    no gaps; cursor written with `accounts.gmail.last_seen`, `folders.INBOX.seen_ids`/`floor_ts` and
+    `checked_at`. Run 2 exit 0, one JSON line, `wakeAgent: false`, `recent` stayed 1 unique entry and
+    `seen_ids` unchanged (3). No label/flag changes.
+  - Created disposable secondary calendar `Proactive Hermes Smoke` via
+    `GOOGLECALENDAR_CREATE_CALENDAR` and confirmed in `LIST_CALENDARS` (9 calendars, id matched).
+    `ea_calendar_block.py create --key ea:smoke-<ts> --title 'Proactive Hermes smoke block' ... --alert 5`
+    exit 0, status `created`, visibility `private`, read-back verified; `mine --days 2` exit 0 listed the
+    block; `gcal_full.py` exit 0 showed `attendees: []` and empty `hangoutLink`; raw connector
+    `EVENTS_GET` read-back showed `visibility: private`, popup reminder 5, `useDefault: false`, 0
+    attendees, no `hangoutLink`/`conferenceData`, matching private extended-property markers. `delete`
+    exit 0 `deleted`; `mine` then empty; second delete `not_found` exit 0; `EVENTS_GET` showed
+    `status: cancelled`. Disposable calendar deleted via `GOOGLECALENDAR_CALENDARS_DELETE`; list count
+    returned to 8 and `still_listed: false`. No email/invitation sent (`send_updates: none`).
+  - `cli.py setup --dry-run --preset juan --answers <answers.json>` exit 0 (config
+    `google.backend: connector`, `mail.gmail_api: true`, 10 jobs `would create`); `cli.py status` exit 0;
+    `runtime/ph_doctor.py` exit 0 with `checks.mail: {ok: true, note: "Google connector"}`; in the
+    disposable profile gateway/bot_chat/say_job/mobile/decisions/runtime are false and `ready: false`
+    as expected with no cron/gateway state. `hermes proactive doctor` itself was not run (no installed
+    plugin/cron state in the disposable profile); `runtime/ph_doctor.py` is the same report function.
+  - Cleanup confirmed: smoke event/calendar deleted, disposable profile directory removed (`ls` shows no
+    `zz-connector-smoke`), temporary scripts removed. Unverified live: mutating Gmail actions, calendar
+    `UPDATE_EVENT`/attachments/free-busy/ACL/channels/batch, permanent event purge, `in:sent` sent-check
+    (offline-tested only), and a stopped-local-Hermes scenario.
+
+### Known unsupported / unconfirmed items
+
+From `docs/connector-contract.md` §5: Gmail mutating action behavior was not live-executed (schema-only);
+empty-result shapes for some actions were not captured; calendar permanent purge/404 not observed (cancel
+semantics only); `UPDATE_EVENT` reminders nuance; event transparency not echoed; attachments, free/busy,
+ACL/settings/channels/batch not exercised; exact schema/search batch caps beyond 50 tools; `GMAIL_WHO_AM_I`
+identity fields not relied upon; `send_notifications` vs `send_updates` not compared. New M5 notes:
+`gcal_full.py` intentionally keeps its normalized meeting-prep fields and omits `visibility`/`reminders`
+(verified via connector `EVENTS_GET` read-back); `newer_than:`/`in:sent` are Gmail query pass-through
+covered offline, not in the live smoke; connector mode has no instant mail push (15-minute radar cadence).

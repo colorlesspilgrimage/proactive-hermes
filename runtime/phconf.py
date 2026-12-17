@@ -62,6 +62,9 @@ DEFAULTS: dict = {
     "reminders": {"enabled": False, "per_day": 6},
     "watches": [],
     "mail": {"gmail_api": False, "himalaya_accounts": [], "noise_senders": [], "noise_subjects": []},
+    # Google transport: "skill" = the google-workspace skill CLI/API (upstream default); "connector" = the Nous
+    # Portal gmail/googlecalendar connectors through Hermes's connector client (no skill credentials).
+    "google": {"backend": "skill"},
     "slack": {"enabled": False, "channels": [], "dm_watch": True},
     "linear": {"enabled": False, "user": ""},
     "daily_call": {
@@ -434,3 +437,31 @@ def google_api() -> Path:
         if p.exists():
             return p
     return Path.home() / ".hermes" / "skills" / "productivity" / "google-workspace" / "scripts" / "google_api.py"
+
+
+GOOGLE_BACKENDS = ("skill", "connector")
+
+
+def google_backend(cfg: dict | None = None) -> str:
+    """The configured Google backend: "skill" (default) or "connector". An explicit unknown value is an error,
+    never a silent fallback to the skill backend. Configs written before google.backend existed load "skill"."""
+    c = CFG if cfg is None else cfg
+    google = c.get("google")
+    if google is None:
+        return "skill"
+    if not isinstance(google, dict):
+        raise ValueError("google config must be an object with backend 'skill' or 'connector'")
+    value = google.get("backend", "skill")
+    if value is None:
+        return "skill"
+    if not isinstance(value, str) or value not in GOOGLE_BACKENDS:
+        raise ValueError(f"invalid google.backend {value!r}: expected 'skill' or 'connector'")
+    return value
+
+
+def google_cli() -> str:
+    """Path to the CLI matching Google transport: the connector adapter in connector mode, else the skill CLI.
+    An invalid google.backend raises here instead of guessing. Returned as str for argv construction."""
+    if google_backend() == "connector":
+        return str(Path(__file__).resolve().parent / "google_connector.py")
+    return str(google_api())

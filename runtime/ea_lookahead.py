@@ -407,7 +407,11 @@ def _read_fixture(path: str):
 
 
 def _google(args: list[str]):
-    cmd = [sys.executable, str(phconf.google_api()), *args]
+    try:
+        cli_path = str(phconf.google_cli())
+    except ValueError as e:
+        raise SourceError(f"bad Google backend config: {e}") from None
+    cmd = [sys.executable, cli_path, *args]
     try:
         p = subprocess.run(cmd, capture_output=True, text=True, timeout=120)
     except (OSError, subprocess.TimeoutExpired) as e:
@@ -418,7 +422,7 @@ def _google(args: list[str]):
     try:
         return json.loads(p.stdout)
     except ValueError as e:
-        raise SourceError(f"bad JSON from google_api.py: {e}") from None
+        raise SourceError(f"bad JSON from Google CLI: {e}") from None
 
 
 def fetch_calendar(now: datetime, fixture: str | None) -> list:

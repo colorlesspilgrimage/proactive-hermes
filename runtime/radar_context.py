@@ -28,11 +28,14 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))  # python -P / PYTHONSAFEPATH: the script folder is not on sys.path
+import google_backend
 import phconf
 
 # Folder names tried in this order. Gmail and iCloud come first; the rest cover other IMAP servers.
 SENT_NAMES = ("[Gmail]/Sent Mail", "Sent Messages", "Sent Items", "Sent", "INBOX.Sent", "INBOX/Sent")
 SENT_SCAN = 30           # newest sent envelopes read per account
+GMAIL_ACCOUNT = "gmail"  # connector Gmail account label used by the mail gate
+GMAIL_SENT_QUERY = "in:sent"
 MAX_CANDIDATES = 5
 MAX_NEEDLES = 10         # search words per mail, most telling first
 LEDGER_ROWS = 50         # rows one needle may return
@@ -143,6 +146,45 @@ def sent_rows(account: str, run=None) -> list[dict] | None:
     except Exception:
         return None
     return [r for r in rows if isinstance(r, dict)] if isinstance(rows, list) else None
+
+
+def connector_sent_rows(search=None) -> list[dict] | None:
+    """Newest SENT_SCAN sent messages through the Google backend (connector), or None when it cannot be read.
+
+    Rows are mapped to the shape find_reply/_addresses use (id, threadId, from, to, subject, date, labels).
+    When the labels list is present only rows carrying Gmail's SENT label id count as sent.
+    """
+    run = search or google_backend.gmail_search
+    try:
+        rows = run(GMAIL_SENT_QUERY, max_results=SENT_SCAN)
+    except Exception:
+        return None
+    if not isinstance(rows, list):
+        return None
+    out = []
+    for row in rows[:SENT_SCAN]:
+        if not isinstance(row, dict):
+            continue
+        labels = row.get("labels")
+        if isinstance(labels, list) and "SENT" not in labels:
+            continue
+        out.append({
+            "id": row.get("id") or "",
+            "threadId": row.get("threadId") or "",
+            "from": row.get("from") or "",
+            "to": row.get("to") or "",
+            "subject": row.get("subject") or "",
+            "date": row.get("date") or "",
+            "labels": list(labels) if isinstance(labels, list) else [],
+        })
+    return out
+
+
+def is_connector_account(account: str) -> bool:
+    """The connector Gmail account, or a connector message that is not a configured himalaya account."""
+    if phconf.google_backend() != "connector":
+        return False
+    return account == GMAIL_ACCOUNT or account not in configured_accounts()
 
 
 def subject_tags(subject) -> set[str]:
@@ -304,24 +346,34 @@ def candidates(message: dict, search=None) -> list[dict]:
 
 # --------------------------------------------------------------------------- the gate's entry point
 
-def enrich(messages: list[dict], *, himalaya=None, search=None) -> list[dict]:
+def enrich(messages: list[dict], *, himalaya=None, search=None, gmail=None) -> list[dict]:
     """MESSAGES with their headers only, plus `sent` (and `sent_at` when answered or maybe) and `candidates` on each.
 
-    The Sent folder is read once per account. Nothing here raises for one bad mail: a failure becomes
+    The Sent folder is read once per account (himalaya) or once through the connector Gmail backend (injectable
+    via `gmail`, default google_backend.gmail_search). Nothing here raises for one bad mail: a failure becomes
     `sent: unreadable` or an empty candidate list for that mail."""
     folders: dict[str, list[dict] | None] = {}
+    connector_loaded = False
+    connector_rows: list[dict] | None = None
     out = []
     for message in messages:
         if not isinstance(message, dict):
             continue
         row = headers_only(message)
         account = str(message.get("account") or "")
-        if account not in folders:
-            folders[account] = sent_rows(account, himalaya)
+        if is_connector_account(account):
+            if not connector_loaded:
+                connector_rows = connector_sent_rows(gmail)
+                connector_loaded = True
+            rows = connector_rows
+        else:
+            if account not in folders:
+                folders[account] = sent_rows(account, himalaya)
+            rows = folders[account]
         try:
-            row["sent"] = sent_status(message, folders[account])
+            row["sent"] = sent_status(message, rows)
             if row["sent"] in ("answered", "maybe"):
-                row["sent_at"] = str((find_reply(message, folders[account])[1] or {}).get("date") or "")
+                row["sent_at"] = str((find_reply(message, rows)[1] or {}).get("date") or "")
         except Exception:
             row["sent"] = "unreadable"
         try:

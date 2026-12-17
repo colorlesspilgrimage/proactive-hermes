@@ -27,9 +27,11 @@ import subprocess
 import sys
 import tempfile
 from datetime import datetime, timedelta, timezone
+from email.utils import parseaddr
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))  # python -P / PYTHONSAFEPATH: the script folder is not on sys.path
+import google_backend
 import phconf
 
 STATE = phconf.state_dir() / "email_cursor.json"
@@ -37,6 +39,12 @@ LOOKBACK_HOURS = 26          # first run / stale cursor window
 MAX_REPORT = 20              # cap the context handed to the model
 SCAN_LIMIT = 60              # envelopes per page, newest first (no server-side date filter)
 MAX_PAGES = 10               # up to 600 new envelopes per folder per run; beyond that run_log says "scan cap"
+# Connector Gmail source identity in the cursor and context. The connector is a single account; the desk labels
+# it "gmail" (folder INBOX) so the cursor, health checks and context treat it like any himalaya account.
+GMAIL_ACCOUNT = "gmail"
+GMAIL_FOLDER = "INBOX"
+GMAIL_MAX_FETCH = SCAN_LIMIT * MAX_PAGES   # newest messages fetched per run (one gmail_search call, paginated by the backend)
+GMAIL_SEEN_KEEP = 500                       # message ids kept in the folder cursor for dedupe
 # Tracking links can fill a whole preview and push the amount and the place out of it: keep only the host.
 LINK = re.compile(r"<?\bhttps?://([^/\s<>]+)[^\s<>]*>?")
 
@@ -93,8 +101,16 @@ SNIPPET_MAX_MESSAGES = 25
 
 
 def body_snippet(account: str, folder: str, msg_id: str, chars: int = 600) -> str:
-    """First part of the body, read with --preview so the mail stays unread. Empty on any error."""
+    """First part of the body, read with --preview so the mail stays unread. Empty on any error.
+
+    Connector messages (account "gmail" in connector mode) are read read-only through the backend's
+    gmail_get; the body gets the same link host-trimming and character cap as the himalaya preview.
+    """
     try:
+        if account == GMAIL_ACCOUNT and phconf.google_backend() == "connector":
+            row = google_backend.gmail_get(msg_id)
+            body = row.get("body") if isinstance(row, dict) else ""
+            return " ".join(LINK.sub(r"<\1>", body if isinstance(body, str) else "").split())[:chars]
         raw = himalaya(["message", "read", "--preview", "-a", account, "-f", folder, msg_id], timeout=20)
     except Exception:
         return ""
@@ -225,12 +241,126 @@ def scan(account: str, folders: list[str], since: datetime, floors: dict) -> tup
     return found, failed
 
 
+def _gmail_when(value) -> datetime | None:
+    try:
+        text = str(value).strip()
+        if text.endswith("Z"):
+            text = text[:-1] + "+00:00"
+        when = datetime.fromisoformat(text)
+    except Exception:
+        return None
+    return when if when.tzinfo else when.replace(tzinfo=timezone.utc)
+
+
+def _gmail_query(since: datetime) -> str:
+    """Gmail search for INBOX messages newer than the cursor day (after: is a UTC calendar day, so back up a day
+    and filter precisely against the cursor timestamp and seen ids locally)."""
+    day = since.astimezone(timezone.utc) - timedelta(days=1)
+    return f"in:inbox after:{day.strftime('%Y/%m/%d')}"
+
+
+def _gmail_old(row: dict, seen: set[str], since: datetime) -> bool:
+    msg_id = str(row.get("id") or "")
+    if msg_id and msg_id in seen:
+        return True
+    when = _gmail_when(row.get("date"))
+    if when is None:
+        return True   # undated rows cannot be classified as new
+    return when < since
+
+
+def scan_gmail(since: datetime, cursor: dict) -> tuple[list[dict], dict]:
+    """Read the connector Gmail INBOX.
+
+    message ids are not ordered, so newness is a timestamp cursor (account `last_seen`) plus the folder's
+    `seen_ids`. The backend returns the newest GMAIL_MAX_FETCH messages matching the date-bounded query
+    (paginated until max_results); reaching that cap with all-new rows logs the scan cap, like himalaya.
+    Raises on a connector failure so the caller holds the cursor.
+    """
+    seen_ids = [str(i) for i in (cursor.get("seen_ids") or []) if str(i)]
+    seen = set(seen_ids)
+    rows = google_backend.gmail_search(_gmail_query(since), max_results=GMAIL_MAX_FETCH)
+    if not isinstance(rows, list):
+        raise ValueError("gmail search did not return a list")
+    found: list[dict] = []
+    scanned: list[str] = []
+    newest: datetime | None = None
+    for row in rows:
+        if not isinstance(row, dict):
+            continue
+        msg_id = str(row.get("id") or "")
+        when = _gmail_when(row.get("date"))
+        if not msg_id or when is None:
+            continue
+        if msg_id not in scanned:
+            scanned.append(msg_id)
+        if newest is None or when > newest:
+            newest = when
+        if _gmail_old(row, seen, since):
+            continue
+        sender = parseaddr(str(row.get("from") or ""))[1] or str(row.get("from") or "").strip()
+        subject = str(row.get("subject") or "")
+        if is_noise(sender, subject):
+            continue
+        found.append(
+            {
+                "account": GMAIL_ACCOUNT,
+                "folder": GMAIL_FOLDER,
+                "id": msg_id,
+                "date": when.isoformat(timespec="minutes"),
+                "from": sender,
+                "subject": subject[:120],
+            }
+        )
+    if len(rows) >= GMAIL_MAX_FETCH and not any(
+        _gmail_old(r, seen, since) for r in rows if isinstance(r, dict)
+    ):
+        run_log(gate_error=f"scan cap: {GMAIL_ACCOUNT}:{GMAIL_FOLDER} has over {len(rows)} new messages, the oldest were skipped")
+    merged = list(dict.fromkeys(scanned + seen_ids))[:GMAIL_SEEN_KEEP]
+    floor_ts = cursor.get("floor_ts")
+    if newest is not None:
+        previous = _gmail_when(floor_ts) if floor_ts else None
+        if previous is None or newest > previous:
+            floor_ts = newest.isoformat(timespec="seconds")
+    out_cursor: dict = {"seen_ids": merged}
+    if floor_ts:
+        out_cursor["floor_ts"] = floor_ts
+    return found, out_cursor
+
+
+def scan_connector_gmail(now: datetime, entry: dict) -> tuple[list[dict], list[str], dict]:
+    """(found, failed folders, updated account entry) for the Gmail connector source."""
+    last_seen = entry.get("last_seen")
+    since = _gmail_when(last_seen) if last_seen else None
+    if since is None:
+        since = now - timedelta(hours=LOOKBACK_HOURS)
+    folders = dict(entry.get("folders") or {})
+    raw_folder = folders.get(GMAIL_FOLDER)
+    folder_state = raw_folder if isinstance(raw_folder, dict) else {}
+    try:
+        found, updated = scan_gmail(since, folder_state)
+    except Exception as exc:
+        code = str(getattr(exc, "code", "") or type(exc).__name__)
+        run_log(gate_error=f"gmail scan failed: {GMAIL_ACCOUNT}:{GMAIL_FOLDER}: {code}"[:300])
+        held = last_seen or (now - timedelta(hours=LOOKBACK_HOURS)).isoformat(timespec="seconds")
+        return [], [GMAIL_FOLDER], {"last_seen": held, "folders": folders}
+    folders[GMAIL_FOLDER] = updated
+    return found, [], {"last_seen": now.isoformat(timespec="seconds"), "folders": folders}
+
+
 def main() -> int:
     now = datetime.now(timezone.utc)
     state = load_state()
     accounts_state = state.setdefault("accounts", {})
     fresh: list[dict] = []
     gaps: list[str] = []
+
+    mail_cfg = phconf.CFG.get("mail") or {}
+    if phconf.google_backend() == "connector" and mail_cfg.get("gmail_api"):
+        found, failed, entry = scan_connector_gmail(now, accounts_state.get(GMAIL_ACCOUNT, {}))
+        fresh.extend(found)
+        gaps.extend(f"{GMAIL_ACCOUNT}:{f}" for f in failed)
+        accounts_state[GMAIL_ACCOUNT] = entry
 
     for source in phconf.CFG["mail"]["himalaya_accounts"]:
         if isinstance(source, str):  # setup writes plain account names

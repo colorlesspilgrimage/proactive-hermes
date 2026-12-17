@@ -1,0 +1,28 @@
+[
+  {
+    "data": {
+      "successful": true,
+      "data": {
+        "nextPageToken": "EXAMPLE_PAGE_TOKEN_1",
+        "resultSizeEstimate": 201,
+        "threads": [
+          {
+            "historyId": "1234567",
+            "id": "1a2b3c4d5e6f7a8b",
+            "snippet": "Example thread snippet 1."
+          },
+          {
+            "historyId": "1234567",
+            "id": "1a2b3c4d5e6f7a8c",
+            "snippet": "Example thread snippet 2."
+          }
+        ]
+      }
+    },
+    "error": null,
+    "files": [],
+    "data_use": [
+      "no_training"
+    ]
+  }
+]
