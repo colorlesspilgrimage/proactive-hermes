@@ -44,7 +44,8 @@ FIX = {
     "decisions": "Set PROACTIVE_OPENAI_API_KEY: Settings -> Plugins -> Proactive Hermes -> OpenAI key for the decision "
                  "filter, or `hermes plugins config proactive-hermes`. It can be the same key as OPENAI_API_KEY; "
                  "Hermes hides OPENAI_API_KEY from scheduled scripts. Put a few dollars of credit on platform.openai.com.",
-    "mail": "Set up the google-workspace skill (Gmail) or a himalaya mail account.",
+    "mail": "Connect the Google connector (Gmail and Google Calendar through Nous Portal), set up the google-workspace "
+            "skill, or add a himalaya mail account.",
     "authority": "authority config malformed: run `hermes proactive setup` to write the approval levels again. "
                  "Until then every reminder, alarm and calendar block is refused.",
     "runtime": "Run `hermes proactive setup`: it installs or updates the runtime scripts and the desk contract.",
@@ -159,6 +160,65 @@ def check_mobile(home: Path) -> tuple[bool, str]:
     return (False, "mobile plugins found, no phone paired yet") if plugin else (False, "Hermes mobile app not connected")
 
 
+CONNECTOR_MAIL_TIMEOUT = 8.0
+
+
+def _connector_failure(exc: Exception, what: str) -> tuple[bool, str]:
+    """Doctor-safe note for a failed Google connector probe: action words, code and label only (never detail,
+    connect_url, addresses, passwords or bodies)."""
+    try:
+        bridge = phconf.sibling("connector_bridge")
+        owner = isinstance(exc, bridge.ConnectorOwnerActionError)
+        gateway = isinstance(exc, bridge.ConnectorGatewayFault)
+        plugin = isinstance(exc, bridge.ConnectorPluginError)
+    except Exception:
+        owner = bool(getattr(exc, "owner_actionable", False))
+        gateway = getattr(exc, "category", "") == "gateway"
+        plugin = getattr(exc, "category", "") == "plugin"
+    if owner or bool(getattr(exc, "owner_actionable", False)):
+        return False, f"reconnect Google connector ({what}): connection missing or expired"
+    code = str(getattr(exc, "code", "") or type(exc).__name__)
+    if gateway:
+        return False, f"Google connector gateway fault ({what}: {code}): desk/transient fault"
+    if plugin:
+        return False, f"Google connector request rejected ({what}: {code}): desk/plugin fault"
+    return False, f"Google connector check failed ({what}: {type(exc).__name__})"
+
+
+def check_mail(cfg: dict | None = None) -> tuple[bool, str]:
+    """Is a mail source connected and, through the Nous Portal Google connector backend, reachable?
+    Skill mode keeps the upstream check (google_api.py present or himalaya accounts configured). Connector mode
+    makes short-timeout read-only connector calls for the connected Gmail and/or Calendar gate and fails closed
+    with an owner/desk wording note."""
+    cfg = phconf.CFG if cfg is None else cfg
+    mail = cfg.get("mail") or {}
+    try:
+        backend = phconf.google_backend(cfg)
+    except ValueError:
+        return False, "invalid google.backend config: run `hermes proactive setup`"
+    if backend == "connector":
+        gmail = bool(mail.get("gmail_api"))
+        calendar = bool((cfg.get("calendar") or {}).get("enabled"))
+        if not gmail and not calendar:
+            return (bool(mail.get("himalaya_accounts")), "")
+        try:
+            bridge = phconf.sibling("connector_bridge")
+        except Exception as exc:
+            return False, f"Google connector bridge unavailable ({type(exc).__name__})"
+        probes = []
+        if gmail:
+            probes.append(("gmail", "GMAIL_LIST_LABELS", "Gmail"))
+        if calendar:
+            probes.append(("googlecalendar", "GOOGLECALENDAR_LIST_CALENDARS", "Google Calendar"))
+        for connector, tool, label in probes:
+            try:
+                bridge.call_connector(connector, tool, {}, timeout=CONNECTOR_MAIL_TIMEOUT)
+            except Exception as exc:
+                return _connector_failure(exc, label)
+        return True, "Google connector"
+    return (phconf.google_api().exists() or bool(mail.get("himalaya_accounts")), "")
+
+
 def report(send_test: bool = False) -> dict:
     home = phconf.hermes_home()
     out: dict = {"profile": phconf.profile_name(home), "checks": {}}
@@ -170,7 +230,10 @@ def report(send_test: bool = False) -> dict:
         dec = ea_decide.key_status()   # what the scheduled jobs will see, not just this command
     except Exception:
         dec = (False, "unavailable")
-    mail = (phconf.google_api().exists() or bool(phconf.CFG["mail"].get("himalaya_accounts")), "")
+    try:
+        mail = check_mail()
+    except Exception as exc:
+        mail = (False, f"Google mail check failed ({type(exc).__name__})")
     try:
         say = check_say_job()
     except Exception as exc:

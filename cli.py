@@ -35,7 +35,8 @@ QUESTIONS = [
     ("holidays", "Public holidays to skip, as country codes (e.g. DE,US), or none?", "holidays", "list"),
     ("owner.work_emails", "Your work email addresses (comma separated), so drafts never mix work and personal?", None, "list"),
     ("decisions.enabled", "Use OpenAI's fast decision model to filter noise and spot promises? Needs an OpenAI key in PROACTIVE_OPENAI_API_KEY, about 3 cents per 1,000 emails. (y/n)", "decisions.enabled", "bool"),
-    ("mail.gmail_api", "Read Gmail and Google Calendar through the google-workspace skill? (y/n)", "mail.gmail_api", "bool"),
+    ("mail.gmail_api", "Read Gmail and Google Calendar? (y/n)", "mail.gmail_api", "bool"),
+    ("google.backend", "Read Google through your connected Nous Portal Gmail/Google Calendar connectors, or through the google-workspace skill? Say yes for the Nous Portal connector (no Google Cloud project, OAuth client or app passwords needed), no for the google-workspace skill. (y/n)", "google.backend", "google_backend"),
     ("mail.himalaya_accounts", "Other mail accounts set up in himalaya to read (names, comma separated), or none?", None, "list"),
     ("calendar.enabled", "May I put private focus blocks on your calendar for key tasks? (y/n)", "calendar.enabled", "bool"),
     ("authority.auto", "Which may I do without asking? calendar_blocks, reminders, alarms (urgent only), leave_time (block + 'leave now' reminder for trips), cleanup (remove my own blocks and alerts and tick off my own reminders once an item is closed). Comma separated, or none", "authority.auto", "list"),
@@ -49,6 +50,28 @@ QUESTIONS = [
     ("daily_call.poll_end", "Latest time to keep looking (HH:MM)?", "daily_call.poll_end", "hhmm"),
     ("daily_call.channels", "Channel where the call notes land (e.g. #dev-team)?", None, "list"),
 ]
+
+
+CONNECTOR_PROBES = (("gmail", "GMAIL_LIST_LABELS"), ("googlecalendar", "GOOGLECALENDAR_LIST_CALENDARS"))
+CONNECTOR_DETECT_TIMEOUT = 8.0
+
+
+def detect_connectors() -> dict[str, bool]:
+    """Read-only detection of connected Nous Portal Gmail/Google Calendar connectors. Fails open: a missing
+    Hermes install, missing connector bridge, disconnected connector or gateway fault all count as not detected;
+    no credentials, bodies, subjects or connect links are read or logged."""
+    found = {"gmail": False, "calendar": False}
+    try:
+        bridge = phconf.sibling("connector_bridge")
+    except Exception:
+        return found
+    for (connector, tool), key in zip(CONNECTOR_PROBES, ("gmail", "calendar")):
+        try:
+            bridge.call_connector(connector, tool, {}, timeout=CONNECTOR_DETECT_TIMEOUT)
+            found[key] = True
+        except Exception:
+            pass
+    return found
 
 
 def detect() -> dict:
@@ -93,8 +116,11 @@ def detect() -> dict:
                 found["mail.himalaya_accounts"] = names
         except Exception:
             pass
-    if phconf.google_api().exists():
+    connectors = detect_connectors()
+    if connectors.get("gmail") or phconf.google_api().exists():
         found["mail.gmail_api"] = True
+    if connectors.get("gmail") or connectors.get("calendar"):
+        found["google.backend"] = "connector"
     try:
         ea_decide = phconf.sibling("ea_decide")
         found["decisions.enabled"] = ea_decide.key_status()[0]   # what the scheduled jobs will see
@@ -118,8 +144,22 @@ def _set(d: dict, path: str, value) -> None:
     d[parts[-1]] = value
 
 
+def parse_google_backend(value) -> str:
+    """Yes/connector -> 'connector' (Nous Portal connectors); no/skill -> 'skill' (google-workspace skill)."""
+    if isinstance(value, bool):
+        return "connector" if value else "skill"
+    raw = str(value or "").strip().lower()
+    if raw in ("y", "yes", "true", "1", "si", "s\u00ed", "connector", "portal", "nous"):
+        return "connector"
+    if raw in ("n", "no", "false", "0", "skill", "google-workspace", "google_workspace", "workspace"):
+        return "skill"
+    raise ValueError("google.backend expects yes (Nous Portal Google connector) or no (google-workspace skill)")
+
+
 def parse(kind: str, raw: str):
     raw = (raw or "").strip()
+    if kind == "google_backend":
+        return parse_google_backend(raw)
     if kind == "bool":
         return raw.lower() in ("y", "yes", "true", "1", "si", "s\u00ed")
     if kind == "list":
@@ -143,7 +183,9 @@ AUTHORITY_KEYS = tuple(f"authority.{name}" for name in phconf.AUTHORITY_LISTS)
 
 
 def parse_answer(path: str, kind: str, value):
-    if isinstance(value, str) and kind != "str":
+    if kind == "google_backend":
+        value = parse_google_backend(value)
+    elif isinstance(value, str) and kind != "str":
         value = parse(kind, value)
     if path in AUTHORITY_KEYS:
         if not isinstance(value, list):
@@ -284,6 +326,7 @@ def check_authority(cfg: dict) -> None:
 
 def finish_setup(cfg: dict) -> dict:
     check_authority(cfg)
+    phconf.google_backend(cfg)   # reject an unknown google.backend instead of saving it
     auto = parse_answer("authority.auto", "list", _get(cfg, "authority.auto"))
     mobile = parse_answer("mobile.enabled", "bool", _get(cfg, "mobile.enabled"))
     cfg["authority"]["auto"] = auto if mobile else [action for action in auto if action not in phconf.MOBILE_ACTIONS]

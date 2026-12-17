@@ -994,7 +994,9 @@ def push_report(cfg: dict | None = None, *, now: datetime | None = None, path: P
                 settings: dict | None = None, secret=None) -> dict[str, dict]:
     """One row per mailbox with the current mode and the next step, if any.
     Rows are named "Mailbox N (domain)" for the slots, never by address; the radar's other mailboxes get one
-    row each ("himalaya account <name>", "Gmail API"). Passwords are only checked for presence."""
+    row each ("himalaya account <name>", "Gmail API" in skill mode or "Google connector" in connector mode;
+    the Google connector needs no app password and stays on the radar schedule). Passwords are only checked for
+    presence."""
     cfg = cfg or phconf.CFG
     settings = plugin_settings() if settings is None else settings
     slots = filled_slots(settings)
@@ -1003,6 +1005,11 @@ def push_report(cfg: dict | None = None, *, now: datetime | None = None, path: P
     himalaya = [name for acc in (mail.get("himalaya_accounts") or [])
                 if (name := str((acc.get("account") if isinstance(acc, dict) else acc) or "").strip())]
     feats = cfg.get("features") or {}
+    try:
+        connector_mode = phconf.google_backend(cfg) == "connector"
+    except ValueError:
+        connector_mode = False
+    gmail_label = "Google connector" if connector_mode else "Gmail API"
     jid = radar_job_id()
     state = (radar_job_state(jid) or {}).get("state") if jid else None
     radar_status = None
@@ -1015,7 +1022,7 @@ def push_report(cfg: dict | None = None, *, now: datetime | None = None, path: P
     if radar_status is not None or not jid:
         keys = [*labels.values(), *(f"himalaya account {name}" for name in himalaya)]
         if mail.get("gmail_api"):
-            keys.append("Gmail API")
+            keys.append(gmail_label)
         return {key: dict(radar_status or {"mode": "not scheduled", "next": "Run `hermes proactive setup`."})
                 for key in keys or ["all"]}
     now = now or datetime.now(timezone.utc)
@@ -1067,7 +1074,16 @@ def push_report(cfg: dict | None = None, *, now: datetime | None = None, path: P
             f"{free[0]} address and app password in {SETTINGS}, then {RESTART}. Optional." if free else
             "All six Mailbox slots are used.")
     if mail.get("gmail_api"):
-        out["Gmail API"] = {"mode": every, "reason": "no push slot (read through Google's API)", "next": hint}
+        if connector_mode:
+            out["Google connector"] = {
+                "mode": every,
+                "reason": f"read through the Nous Portal Google connector by the {every} radar; "
+                          "no app password or push slot needed",
+                "next": f"Nothing to do: the Google connector stays on {every}; instant push is optional for other "
+                        f"mailboxes via a Mailbox slot in {SETTINGS}.",
+            }
+        else:
+            out["Gmail API"] = {"mode": every, "reason": "no push slot (read through Google's API)", "next": hint}
     for name in himalaya:
         out[f"himalaya account {name}"] = {"mode": every, "reason": "no push slot, unless it is one of the Mailbox slots above",
                                            "next": hint}

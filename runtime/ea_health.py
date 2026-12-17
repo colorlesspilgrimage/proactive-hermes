@@ -285,26 +285,46 @@ def _cursor_file() -> dict:
     return data if isinstance(data, dict) else {}
 
 
+def _connector_mail_enabled(cfg: dict | None = None) -> bool:
+    """True when Gmail is read through the Nous Portal Google connector (the mail gate writes a 'gmail'
+    cursor account named 'gmail' with folder INBOX in that mode)."""
+    cfg = phconf.CFG if cfg is None else cfg
+    try:
+        return phconf.google_backend(cfg) == "connector" and bool((cfg.get("mail") or {}).get("gmail_api"))
+    except ValueError:
+        return False
+
+
 def check_cursor_accounts() -> None:
     """The gate stamps `checked_at` in the cursor on every run and moves an account's `last_seen` only when it read
     that account. So an account whose last_seen is more than 3h behind checked_at was NOT read during 3h of gate
     runs, whatever the radar's schedule, weekends or quiet hours: a gate that did not run (paused, off hours, a
     workday-only schedule) moves neither, and check_jobs reports a gate that missed its schedule. The gate no longer
-    wakes the agent about an unreadable folder, so a stuck account has to surface here. Accounts are named by their
-    place in mail.himalaya_accounts (acct#1 is the first), never by name or address. Only configured accounts count,
-    and a cursor written before the gate stamped checked_at is left to check_cursor."""
+    wakes the agent about an unreadable folder, so a stuck account has to surface here. Himalaya accounts are named
+    by their place in mail.himalaya_accounts (acct#1 is the first), never by name or address. In connector mode the
+    gate's 'gmail' cursor account is checked too, labelled "gmail account" (never an address); if a himalaya account
+    is already named 'gmail' it is checked once. Only configured accounts count, and a cursor written before the
+    gate stamped checked_at is left to check_cursor."""
     data = _cursor_file()
     checked = parse_ts(data.get("checked_at"))
     accounts = data.get("accounts")
     if checked is None or not isinstance(accounts, dict):
         return
-    stale = []
-    for index, source in enumerate(phconf.CFG["mail"]["himalaya_accounts"], start=1):
+    entries: list[tuple[str, object]] = []
+    names = set()
+    for index, source in enumerate(phconf.CFG["mail"].get("himalaya_accounts") or [], start=1):
         name = source.get("account") if isinstance(source, dict) else source
+        if name:
+            names.add(str(name))
+        entries.append((f"acct#{index}", name))
+    if _connector_mail_enabled() and "gmail" not in names:
+        entries.append(("gmail account", "gmail"))
+    stale = []
+    for label, name in entries:
         row = accounts.get(name) if name else None
         seen = parse_ts(row.get("last_seen")) if isinstance(row, dict) else None
         if seen is not None and checked - seen > CURSOR_STALE:
-            stale.append(f"acct#{index}")
+            stale.append(label)
     if stale:   # one line: fault keys drop digits, so one fault per account would collapse into one
         fault("desk", f"mail radar has not read {', '.join(stale)} for 3h")
 
@@ -327,6 +347,10 @@ def check_gate_errors() -> None:
 
 def check_google() -> None:
     try:
+        try:
+            backend = phconf.google_backend()
+        except ValueError:
+            backend = "skill"
         proc = subprocess.run([sys.executable, str(phconf.scripts_dir() / "ea_calendar_block.py"), "mine", "--days", "1"],
                               capture_output=True, text=True, timeout=90)
         data = json.loads(proc.stdout.strip().splitlines()[-1])
@@ -335,8 +359,18 @@ def check_google() -> None:
         return
     if data.get("status") != "ok":
         err = str(data.get("error", ""))
-        if re.search(r"invalid_grant|unauthor|401|403|consent|refresh|expired", err, re.I):
-            fault("owner", f"{phconf.owner()}, reconnect Google so I can read and block time on your calendar.")
+        kind = str(data.get("error_kind") or "").strip().lower()
+        if kind:
+            owner_issue = kind in ("owner", "owner_actionable", "owner-actionable")
+        elif backend == "connector":
+            owner_issue = bool(re.search(
+                r"invalid_grant|unauthor|401|403|consent|refresh|expired|CONNECTION_REQUIRED|CONNECTION_EXPIRED|"
+                r"NO_TOKEN|AUTH_ERROR|reconnect|not connected|sign in", err, re.I))
+        else:
+            owner_issue = bool(re.search(r"invalid_grant|unauthor|401|403|consent|refresh|expired", err, re.I))
+        if owner_issue:
+            target = "the Google connector" if backend == "connector" else "Google"
+            fault("owner", f"{phconf.owner()}, reconnect {target} so I can read and block time on your calendar.")
         else:
             fault("desk", "Google calendar read failing")
 
@@ -497,7 +531,8 @@ def main() -> int:
     desk_jobs = [job for job in jobs if (job.get("name") or "").startswith(DESK_PREFIXES)]
     steps = [lambda: check_local_delivery(jobs), lambda: check_jobs(jobs),
              lambda: check_contract(desk_jobs), check_say_outbox, check_say_receipts]
-    if phconf.CFG["features"]["mail_radar"] and phconf.CFG["mail"]["himalaya_accounts"]:
+    if phconf.CFG["features"]["mail_radar"] and (phconf.CFG["mail"].get("himalaya_accounts")
+                                                 or _connector_mail_enabled()):
         steps.append(check_cursor)
         steps.append(check_cursor_accounts)
     if phconf.CFG["features"]["mail_radar"]:
