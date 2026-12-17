@@ -1,10 +1,13 @@
 #!/usr/bin/env python3
-"""Fast yes/no decisions for the desk through OpenAI's Decisions API (gpt-6-luna).
+"""Fast yes/no decisions for the desk through a Decisions API (OpenAI gpt-6-luna, or Jev via OpenRouter).
 
 Used as a cheap first filter before any agent wakes up: "does this mail need the owner?",
 "is this sent message a promise?", "is this the same matter?". About 0.35 s and $0.00003 per call.
 
-Optional and fail-open: no key (PROACTIVE_OPENAI_API_KEY), a network error or a bad reply leaves items unscored
+Provider is selected by config `decisions.provider`: "openai" (default, PROACTIVE_OPENAI_API_KEY) or
+"openrouter" for TypeSafe Jev (default model typesafe/jev-1.14, PROACTIVE_OPENROUTER_API_KEY).
+
+Optional and fail-open: no key, a network error or a bad reply leaves items unscored
 and keeps mail and Slack messages. Mail triage uses sender, subject and up to 600 body characters.
 
   ea_decide.py ask --input TEXT --predicate "statement"          -> {"probability": 0.87}
@@ -34,12 +37,35 @@ else:             # a script, or a flat test import
     import phconf
 
 URL = "https://api.openai.com/v1/decisions"
+OPENROUTER_URL = "https://openrouter.ai/api/v1/decisions"
 PLUGIN_KEY = "PROACTIVE_OPENAI_API_KEY"   # Settings -> Plugins -> Proactive Hermes -> OpenAI key for the decision filter
-MODEL = phconf.CFG.get("decisions", {}).get("model") or "gpt-6-luna"
+OPENROUTER_KEY = "PROACTIVE_OPENROUTER_API_KEY"   # Settings -> Plugins -> Proactive Hermes -> OpenRouter key for Jev
+DEFAULT_MODELS = {"openai": "gpt-6-luna", "openrouter": "typesafe/jev-1.14"}
 TIMEOUT = 12
 MAX_QUESTIONS = 400
 SNIPPET_CHARS = int(phconf.CFG.get("decisions", {}).get("body_chars", 600))  # first part of the body, enough to catch the ask in "Re: hi"
 DROP_BELOW = float(phconf.CFG.get("decisions", {}).get("drop_below", 0.10))  # mail the owner almost certainly does not need; everything else is kept
+
+
+def provider() -> str:
+    name = str(phconf.CFG.get("decisions", {}).get("provider") or "openai").strip().lower()
+    return "openrouter" if name in ("openrouter", "jev") else "openai"
+
+
+def model_name(provider_name: str | None = None) -> str:
+    p = provider_name or provider()
+    configured = str(phconf.CFG.get("decisions", {}).get("model") or "").strip()
+    if p == "openrouter":
+        # gpt-6-luna is the OpenAI default, not a model Jev/OpenRouter serves: keep Jev's default instead.
+        return configured if configured and configured != DEFAULT_MODELS["openai"] else DEFAULT_MODELS["openrouter"]
+    return configured or DEFAULT_MODELS["openai"]
+
+
+def key_name(provider_name: str | None = None) -> str:
+    return OPENROUTER_KEY if (provider_name or provider()) == "openrouter" else PLUGIN_KEY
+
+
+MODEL = model_name()
 HERE = Path(__file__).resolve().parent
 STATE = phconf.state_dir()
 LOG = STATE / "decisions_log.jsonl"
@@ -58,17 +84,18 @@ def api_key() -> str:
     if not phconf.CFG.get("decisions", {}).get("enabled", True):
         return ""
     # Through Hermes's secret scope only (the active profile's value); never parsed from a .env file. Only the
-    # plugin's own key: never the provider's OPENAI_API_KEY.
-    return phconf.secret(PLUGIN_KEY)
+    # plugin's own key for the selected provider: never the provider's OPENAI_API_KEY / OPENROUTER_API_KEY.
+    return phconf.secret(key_name())
 
 
 def key_status() -> tuple[bool, str]:
     """(will the scheduled jobs have a key, plain note)."""
     if not phconf.CFG.get("decisions", {}).get("enabled", True):
         return True, "decision filter turned off in settings"
-    if phconf.secret(PLUGIN_KEY):
-        return True, f"{PLUGIN_KEY} found: scheduled runs use it"
-    return False, f"no {PLUGIN_KEY}"
+    name = key_name()
+    if phconf.secret(name):
+        return True, f"{name} found: scheduled runs use {provider()}/{model_name()}"
+    return False, f"no {name}"
 
 
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -79,11 +106,89 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
 _OPENER = urllib.request.build_opener(_NoRedirect)
 
 
-def _post(body: dict, key: str, timeout: float = TIMEOUT) -> dict:
-    req = urllib.request.Request(URL, data=json.dumps(body).encode(), method="POST",
+def _post(body: dict, key: str, timeout: float = TIMEOUT, *, url: str | None = None) -> dict:
+    target = URL if url is None else url
+    req = urllib.request.Request(target, data=json.dumps(body).encode(), method="POST",
                                  headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"})
     with _OPENER.open(req, timeout=timeout) as resp:
         return json.loads(resp.read())
+
+
+def _prob(value):
+    return float(value) if type(value) in (int, float) and 0 <= value <= 1 else None
+
+
+def _openrouter_questions(questions: list[dict]) -> dict:
+    """Translate the desk's question list to the Jev/OpenRouter decisions object shape."""
+    out: dict = {}
+    for q in questions:
+        if not isinstance(q, dict):
+            continue
+        name = q.get("name")
+        if not isinstance(name, str) or not name:
+            continue
+        instructions = str(q.get("instructions") or "")
+        if q.get("type") == "choice":
+            criteria: dict[str, str] = {}
+            for opt in q.get("choices") or []:
+                if isinstance(opt, dict):
+                    value = opt.get("value")
+                    desc = opt.get("description") or opt.get("label") or value
+                else:
+                    value = desc = opt
+                if value is not None and str(value):
+                    criteria[str(value)] = str(desc if desc is not None else value)
+            if criteria:
+                out[name] = {"type": "choice", "instructions": instructions, "criteria": criteria}
+            else:
+                out[name] = {"type": "noul", "instructions": instructions}
+        else:
+            out[name] = {"type": "noul", "instructions": instructions}
+    return out
+
+
+def _openrouter_answers(data, questions: list[dict]) -> list[dict] | None:
+    """Normalize Jev/OpenRouter answers ({name: {noul|choice...}}) to the desk's answer-list shape."""
+    if not isinstance(data, dict):
+        return None
+    raw = data.get("answers")
+    if isinstance(raw, list):
+        mapped = {}
+        for row in raw:
+            if isinstance(row, dict) and isinstance(row.get("name"), str):
+                mapped.setdefault(row["name"], row)
+        raw = mapped
+    if not isinstance(raw, dict):
+        return None
+    out: list[dict] = []
+    for q in questions:
+        if not isinstance(q, dict) or not isinstance(q.get("name"), str):
+            continue
+        name = q["name"]
+        answer = raw.get(name)
+        if not isinstance(answer, dict):
+            continue
+        a_type = str(answer.get("type") or "").lower()
+        choice = answer.get("choice")
+        if a_type == "choice" or (choice is not None and "noul" not in answer):
+            probs = answer.get("probabilities")
+            plist: list[dict] = []
+            if isinstance(probs, dict):
+                for value, p in probs.items():
+                    score = _prob(p)
+                    if score is not None:
+                        plist.append({"value": str(value), "probability": score})
+            elif isinstance(probs, list):
+                for row in probs:
+                    if isinstance(row, dict) and _prob(row.get("probability")) is not None:
+                        plist.append({"value": row.get("value"), "probability": _prob(row["probability"])})
+            out.append({"name": name, "choice": choice if isinstance(choice, str) else (plist[0]["value"] if plist else None),
+                        "probabilities": plist})
+            continue
+        score = _prob(answer.get("noul", answer.get("probability")))
+        if score is not None:
+            out.append({"name": name, "probability": score})
+    return out or None
 
 
 def decide(input_text, questions: list[dict], *, transport=None, key: str | None = None) -> list[dict] | None:
@@ -91,7 +196,17 @@ def decide(input_text, questions: list[dict], *, transport=None, key: str | None
     key = key if key is not None else api_key()
     if not key or not questions:
         return None
-    body = {"model": MODEL, "input": input_text, "questions": questions[:MAX_QUESTIONS]}
+    chosen = provider()
+    qs = questions[:MAX_QUESTIONS]
+    if chosen == "openrouter":
+        body = {"model": model_name(chosen), "state": input_text, "questions": _openrouter_questions(qs)}
+        post = transport or (lambda b, k: _post(b, k, url=OPENROUTER_URL))
+        try:
+            data = post(body, key)
+        except (urllib.error.URLError, TimeoutError, OSError, ValueError):
+            return None
+        return _openrouter_answers(data, qs)
+    body = {"model": model_name(chosen), "input": input_text, "questions": qs}
     try:
         data = (transport or _post)(body, key)
     except (urllib.error.URLError, TimeoutError, OSError, ValueError):
@@ -163,7 +278,7 @@ def _triage(messages, *, transport, key, drop_below):
     keep = [{k: v for k, v in m.items() if k != "snippet"} for m in keep]  # the agent reads mail itself
     _log({"kind": "mail", "kept": len(keep), "dropped": [{"from": d.get("from"), "subject": d.get("subject"),
                                                           "p": d.get("p_owner")} for d in dropped]})
-    return keep, dropped, {"used": True, "model": MODEL, "kept": len(keep), "dropped": len(dropped)}
+    return keep, dropped, {"used": True, "model": model_name(), "kept": len(keep), "dropped": len(dropped)}
 
 
 def _batch_answers(values, *, label, prefix, instructions, key, transport, context="", choices=None):
@@ -221,7 +336,7 @@ def slack_needs_owner(messages: list[dict], owner_name: str, *, transport=None,
         (dropped if p is not None and p < DROP_BELOW and not protected else keep).append(message)
     if not used:
         return keep, dropped, {"used": False, "reason": "unavailable"}
-    return keep, dropped, {"used": True, "model": MODEL, "kept": len(keep), "dropped": len(dropped)}
+    return keep, dropped, {"used": True, "model": model_name(), "kept": len(keep), "dropped": len(dropped)}
 
 
 def is_urgent(text: str, *, transport=None, key: str | None = None) -> float | None:
@@ -353,7 +468,7 @@ def main(argv=None) -> int:
     args = p.parse_args(argv)
     _load_text_files(args, p)
     if args.cmd == "status":
-        result = {"key_found": bool(api_key()), "model": MODEL}
+        result = {"key_found": bool(api_key()), "provider": provider(), "model": model_name()}
     elif args.cmd == "slack":
         keep, dropped, info = slack_needs_owner(_json_list(args.file, dict, p), args.owner)
         result = {"keep": keep, "dropped": dropped, "info": info}

@@ -41,9 +41,10 @@ FIX = {
                "back with `hermes cron edit <id> --deliver bot-chat` (the health check also does this).",
     "mobile": "Install the Hermes mobile app, sign in to the same Hermes, open this Bot's chat once, and share "
               "Reminders, Alarms, Location and Calendar in the app settings. Notifications for desk messages come from the app.",
-    "decisions": "Set PROACTIVE_OPENAI_API_KEY: Settings -> Plugins -> Proactive Hermes -> OpenAI key for the decision "
-                 "filter, or `hermes plugins config proactive-hermes`. It can be the same key as OPENAI_API_KEY; "
-                 "Hermes hides OPENAI_API_KEY from scheduled scripts. Put a few dollars of credit on platform.openai.com.",
+    "decisions": "Set a plugin decision key: Settings -> Plugins -> Proactive Hermes -> OpenAI key (or OpenRouter key for "
+                 "Jev) for the decision filter, or `hermes plugins config proactive-hermes`. It can be the same key as "
+                 "OPENAI_API_KEY (or OPENROUTER_API_KEY); the plugin needs its own copy because Hermes hides provider "
+                 "keys from scheduled scripts. Put a few dollars of credit on platform.openai.com or openrouter.ai.",
     "mail": "Connect the Google connector (Gmail and Google Calendar through Nous Portal), set up the google-workspace "
             "skill, or add a himalaya mail account.",
     "authority": "authority config malformed: run `hermes proactive setup` to write the approval levels again. "

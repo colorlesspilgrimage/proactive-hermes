@@ -72,6 +72,114 @@ class DecideTests(unittest.TestCase):
         self.assertEqual(out[0]["probability"], 0.3)
 
 
+class JevOpenRouterTests(unittest.TestCase):
+    """decisions.provider = openrouter: Jev through OpenRouter's decisions endpoint (state/noul/choice shape)."""
+
+    def provider_ctx(self, provider="openrouter", model="typesafe/jev-1.14"):
+        import copy
+        cfg = copy.deepcopy(ea_decide.phconf.CFG)
+        cfg["decisions"].update({"enabled": True, "provider": provider, "model": model})
+        return patch.object(ea_decide.phconf, "CFG", cfg)
+
+    def test_predicate_questions_map_to_noul_and_answers_back(self):
+        seen = {}
+
+        def transport(body, key):
+            seen.update(body=body, key=key)
+            return {"answers": {
+                "m1": {"type": "noul", "noul": 0.02},
+                "m2": {"type": "noul", "noul": 0.95},
+            }, "usage": {"cost": 0.00001}}
+
+        with self.provider_ctx():
+            out = ea_decide.decide("state text", [
+                {"type": "predicate", "name": "m1", "instructions": "one"},
+                {"type": "predicate", "name": "m2", "instructions": "two"},
+            ], transport=transport, key="or-key")
+        self.assertEqual(seen["key"], "or-key")
+        self.assertEqual(seen["body"], {
+            "model": "typesafe/jev-1.14", "state": "state text",
+            "questions": {"m1": {"type": "noul", "instructions": "one"},
+                          "m2": {"type": "noul", "instructions": "two"}}})
+        self.assertEqual(out, [{"name": "m1", "probability": 0.02}, {"name": "m2", "probability": 0.95}])
+
+    def test_choice_questions_map_to_criteria_and_probabilities(self):
+        seen = {}
+
+        def transport(body, key):
+            seen.update(body=body, key=key)
+            return {"answers": {"k": {"type": "choice", "choice": "billing",
+                                      "probabilities": {"billing": 0.9, "support": 0.1}, "confidence": 0.9}}}
+
+        with self.provider_ctx():
+            out = ea_decide.decide("which?", [{
+                "type": "choice", "name": "k", "instructions": "Pick a department",
+                "choices": [{"value": "billing", "description": "Billing"},
+                            {"value": "support", "description": "Support"}]}], transport=transport, key="or-key")
+        self.assertEqual(seen["body"]["questions"]["k"], {
+            "type": "choice", "instructions": "Pick a department",
+            "criteria": {"billing": "Billing", "support": "Support"}})
+        self.assertEqual(out[0]["name"], "k")
+        self.assertEqual(out[0]["choice"], "billing")
+        self.assertEqual(out[0]["probabilities"], [{"value": "billing", "probability": 0.9},
+                                                  {"value": "support", "probability": 0.1}])
+
+    def test_match_items_round_trip_over_openrouter(self):
+        items, candidates = ["Hotel for Lahti", "Car pickup"], ["Lahti booking", "Invoice"]
+
+        def transport(body, key):
+            return {"answers": {
+                "i1": {"type": "choice", "choice": "Lahti booking",
+                       "probabilities": {"Lahti booking": 0.72, "Invoice": 0.1, "none": 0.18}},
+                "i2": {"type": "choice", "choice": "none",
+                       "probabilities": {"Lahti booking": 0.05, "Invoice": 0.2, "none": 0.75}},
+            }}
+
+        with self.provider_ctx():
+            out = ea_decide.match_items(items, candidates, transport=transport, key="or-key")
+        self.assertEqual(out, [{"item": "Hotel for Lahti", "best": "Lahti booking", "probability": 0.72},
+                               {"item": "Car pickup", "best": "none", "probability": 0.75}])
+
+    def test_triage_mail_uses_jev_and_fails_open_on_malformed_answers(self):
+        def transport(body, key):
+            transport.body = body
+            return {"answers": {f"m{i}": {"type": "noul", "noul": p} for i, p in enumerate([0.02, 0.95, 0.4], 1)}}
+
+        with self.provider_ctx():
+            keep, drop, info = ea_decide.triage_mail(MSGS, transport=transport, key="or-key")
+        self.assertEqual([m["subject"] for m in drop], ["40% off"])
+        self.assertEqual(len(keep), 2)
+        self.assertEqual(info["model"], "typesafe/jev-1.14")
+        self.assertEqual(transport.body["model"], "typesafe/jev-1.14")
+        self.assertEqual(transport.body["state"].splitlines()[0], ea_decide.MAIL_CONTEXT.splitlines()[0])
+        self.assertIsInstance(transport.body["questions"], dict)
+
+        with self.provider_ctx():
+            keep, drop, info = ea_decide.triage_mail(MSGS, transport=lambda b, k: {"answers": {}}, key="or-key")
+            self.assertEqual((len(keep), len(drop), info["used"]), (3, 0, False))
+            keep, drop, info = ea_decide.triage_mail(MSGS, transport=lambda b, k: {"oops": True}, key="or-key")
+            self.assertEqual((len(keep), len(drop), info["used"]), (3, 0, False))
+
+    def test_openrouter_provider_uses_openrouter_endpoint_and_key_selection(self):
+        import copy
+        cfg = copy.deepcopy(ea_decide.phconf.CFG)
+        cfg["decisions"].update({"enabled": True, "provider": "openrouter", "model": ""})
+        with patch.object(ea_decide.phconf, "CFG", cfg), \
+                patch.object(ea_decide, "api_key", return_value="or-key"):
+            self.assertEqual(ea_decide.model_name(), "typesafe/jev-1.14")
+            self.assertEqual(ea_decide.key_name(), "PROACTIVE_OPENROUTER_API_KEY")
+            seen = {}
+
+            def fake_post(body, key, timeout=ea_decide.TIMEOUT, *, url=None):
+                seen.update(body=body, key=key, url=url)
+                return {"answers": {"q": {"type": "noul", "noul": 0.4}}}
+            with patch.object(ea_decide, "_post", fake_post):
+                out = ea_decide.decide("state", [{"type": "predicate", "name": "q", "instructions": "x"}])
+        self.assertEqual(seen["url"], ea_decide.OPENROUTER_URL)
+        self.assertEqual(seen["key"], "or-key")
+        self.assertEqual(out, [{"name": "q", "probability": 0.4}])
+
+
 class ExemptTests(unittest.TestCase):
     def test_own_mail_and_replies_never_dropped(self):
         msgs = [{"from": "me@own.example", "subject": "deck"},

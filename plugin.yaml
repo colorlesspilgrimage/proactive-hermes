@@ -28,6 +28,11 @@ config_schema:
     env: PROACTIVE_OPENAI_API_KEY
     label: "OpenAI key for the decision filter (optional)"
     description: "Turns on the fast decision filter: noise out and promises spotted, about 3 cents per 1,000 emails. It can be the same key as OPENAI_API_KEY. It is needed because Hermes hides provider keys from scheduled scripts."
+  decisions_openrouter_api_key:
+    type: secret
+    env: PROACTIVE_OPENROUTER_API_KEY
+    label: "OpenRouter key for the Jev decision filter (optional)"
+    description: "Turns on the fast decision filter through OpenRouter's Jev model (set decisions.provider to openrouter and model to typesafe/jev-1.14). It can be the same key as OPENROUTER_API_KEY; Hermes hides provider keys from scheduled scripts, so set it here."
   # Instant mail push (optional). Each filled Mailbox slot gets IMAP IDLE: new mail wakes the mail radar within
   # 1 to 3 minutes instead of at the next 15 min check. The app password (PROACTIVE_MAIL_<N>_PASSWORD) is used only to
   # log in to that IMAP server.

@@ -63,10 +63,13 @@ class NoCredentialFilesTests(unittest.TestCase):
 
     def test_secret_names_are_declared_in_the_manifest(self):
         manifest = (ROOT / "plugin.yaml").read_text()
-        for name in ["OPENAI_API_KEY", "PROACTIVE_OPENAI_API_KEY", *(f"PROACTIVE_MAIL_{n}_PASSWORD" for n in range(1, 7))]:
+        for name in ["OPENAI_API_KEY", "PROACTIVE_OPENAI_API_KEY", "PROACTIVE_OPENROUTER_API_KEY",
+                     *(f"PROACTIVE_MAIL_{n}_PASSWORD" for n in range(1, 7))]:
             self.assertIn(name, manifest)
         self.assertRegex(manifest, r'decisions_api_key:\n    type: secret\n    env: PROACTIVE_OPENAI_API_KEY\n'
                                    r'    label: "OpenAI key for the decision filter \(optional\)"')
+        self.assertRegex(manifest, r'decisions_openrouter_api_key:\n    type: secret\n    env: PROACTIVE_OPENROUTER_API_KEY\n'
+                                   r'    label: "OpenRouter key for the Jev decision filter \(optional\)"')
         for n in range(1, 7):
             self.assertRegex(manifest, rf"mail_{n}_password:\n    type: secret\n    env: PROACTIVE_MAIL_{n}_PASSWORD")
             self.assertIn(f"mail_{n}_address:", manifest)
@@ -154,6 +157,26 @@ class SecretRouteTests(unittest.TestCase):
         only_provider = {"OPENAI_API_KEY": "sk-provider"}
         with GuardedOpen(self), fake_scope(lambda name, default=None: only_provider.get(name)):
             self.assertEqual(ea_decide.api_key(), "")                     # the provider key is never used
+            ok, note = ea_decide.key_status()
+            self.assertFalse(ok)
+            self.assertNotIn("sk-", note)
+
+    def test_openrouter_provider_uses_only_its_plugin_key(self):
+        import copy
+        cfg = copy.deepcopy(phconf.CFG)
+        cfg["decisions"].update({"enabled": True, "provider": "openrouter", "model": "typesafe/jev-1.14"})
+        both = {"PROACTIVE_OPENROUTER_API_KEY": "sk-or-plugin", "OPENROUTER_API_KEY": "sk-or-provider",
+                "PROACTIVE_OPENAI_API_KEY": "sk-openai-plugin"}
+        with patch.object(phconf, "CFG", cfg), GuardedOpen(self), \
+                fake_scope(lambda name, default=None: both.get(name)):
+            self.assertEqual(ea_decide.api_key(), "sk-or-plugin")
+            ok, note = ea_decide.key_status()
+            self.assertTrue(ok)
+            self.assertIn("typesafe/jev-1.14", note)
+        only_provider = {"OPENROUTER_API_KEY": "sk-or-provider", "PROACTIVE_OPENAI_API_KEY": "sk-openai-plugin"}
+        with patch.object(phconf, "CFG", cfg), GuardedOpen(self), \
+                fake_scope(lambda name, default=None: only_provider.get(name)):
+            self.assertEqual(ea_decide.api_key(), "")                     # provider key and other provider's key unused
             ok, note = ea_decide.key_status()
             self.assertFalse(ok)
             self.assertNotIn("sk-", note)

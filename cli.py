@@ -34,7 +34,7 @@ QUESTIONS = [
     ("quiet_hours", "Quiet hours, when only urgent things may reach you (e.g. 23-7)?", "quiet_hours", "hours"),
     ("holidays", "Public holidays to skip, as country codes (e.g. DE,US), or none?", "holidays", "list"),
     ("owner.work_emails", "Your work email addresses (comma separated), so drafts never mix work and personal?", None, "list"),
-    ("decisions.enabled", "Use OpenAI's fast decision model to filter noise and spot promises? Needs an OpenAI key in PROACTIVE_OPENAI_API_KEY, about 3 cents per 1,000 emails. (y/n)", "decisions.enabled", "bool"),
+    ("decisions.enabled", "Use a fast decision model to filter noise and spot promises? Needs a plugin decision key (OpenAI, or OpenRouter for Jev; see README), about 3 cents per 1,000 emails. (y/n)", "decisions.enabled", "bool"),
     ("mail.gmail_api", "Read Gmail and Google Calendar? (y/n)", "mail.gmail_api", "bool"),
     ("google.backend", "Read Google through your connected Nous Portal Gmail/Google Calendar connectors, or through the google-workspace skill? Say yes for the Nous Portal connector (no Google Cloud project, OAuth client or app passwords needed), no for the google-workspace skill. (y/n)", "google.backend", "google_backend"),
     ("mail.himalaya_accounts", "Other mail accounts set up in himalaya to read (names, comma separated), or none?", None, "list"),
@@ -327,6 +327,9 @@ def check_authority(cfg: dict) -> None:
 def finish_setup(cfg: dict) -> dict:
     check_authority(cfg)
     phconf.google_backend(cfg)   # reject an unknown google.backend instead of saving it
+    provider = str((cfg.get("decisions") or {}).get("provider") or "openai").strip().lower()
+    if provider not in ("openai", "openrouter", "jev"):
+        raise ValueError(f"decisions.provider must be 'openai' or 'openrouter', not {provider!r}")
     auto = parse_answer("authority.auto", "list", _get(cfg, "authority.auto"))
     mobile = parse_answer("mobile.enabled", "bool", _get(cfg, "mobile.enabled"))
     cfg["authority"]["auto"] = auto if mobile else [action for action in auto if action not in phconf.MOBILE_ACTIONS]
@@ -345,6 +348,16 @@ def decisions_note(cfg: dict) -> str:
         return ""
     ea_decide = phconf.sibling("ea_decide")
     scheduled, _ = ea_decide.key_status()
+    provider = str(d.get("provider") or "openai").strip().lower()
+    if provider in ("openrouter", "jev"):
+        if scheduled:
+            return "Fast decisions: OpenRouter key found, Jev noise filter and promise checks are on."
+        msg = ("Scheduled runs have no OpenRouter key. Set PROACTIVE_OPENROUTER_API_KEY in Settings -> Plugins -> "
+               "Proactive Hermes (OpenRouter key for the Jev decision filter), or with `hermes plugins config "
+               "proactive-hermes`. It can be the same key as OPENROUTER_API_KEY: Hermes hides OPENROUTER_API_KEY "
+               "from scheduled scripts. A few dollars of credit on openrouter.ai lasts months. Until then the desk "
+               "works without the fast filter.")
+        return msg
     if scheduled:
         return "Fast decisions: PROACTIVE_OPENAI_API_KEY found, noise filter and promise checks are on."
     msg = ("Scheduled runs have no OpenAI key. Set PROACTIVE_OPENAI_API_KEY in Settings -> Plugins -> Proactive "
